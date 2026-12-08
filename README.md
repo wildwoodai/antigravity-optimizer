@@ -9,7 +9,7 @@ A **standalone, headless Google Antigravity `/skill`** for autonomous, evidence-
 
 Built around a **zero-dependency Python 3 stdlib engine** (`scripts/dd_campaign.py`) implementing **DuoDiscover multi-fidelity RL optimization** (`arXiv:2610.17184`), **Google Antigravity Teamwork clean-room isolation**, **`/autoresearch` L1–L4 escalation & living memory**, **non-bypassable 5-stage lossless zero-regression parity**, and an **opt-in Lean 4 kernel-checked Arm64 machine-code equivalence proof gate** (`scripts/lean_asm_gate.py`).
 
-> **Prefer a visual dashboard?** If you want an interactive multi-screen GUI alongside Feature Builder and Error Checker, see the companion plugin: [**Builder Suite for Google Antigravity**](https://github.com/wildwoodai/Builder-Suite-for-Google-Antigravity). This repository is the **100% standalone, headless `/optimizer` skill** — zero UI server, zero MCP dependencies, zero external pip packages.
+> **Prefer a visual dashboard?** If you want an interactive multi-screen GUI across the 4-tool suite (**Feature Builder**, **Optimizer**, **Error Checker**, and **Security Audit**), see the companion plugin: [**Builder Suite for Google Antigravity**](https://github.com/wildwoodai/Builder-Suite-for-Google-Antigravity). This repository is the **100% standalone, headless `/optimizer` skill** — zero UI server, zero MCP dependencies, zero external pip packages.
 
 ---
 
@@ -180,7 +180,7 @@ python3 "$ASM_CLI" --help
 
 ### Running the Unit Test Suite
 
-All 25 unit tests (covering statistical special functions, Eq. 1 fidelity, custom benchmark calibration/SHA-256 hash-locking & anti-tampering gates, research-dossier gating, trade-off schemas, clean-room tamper detection, repair loops, and real Lean 4 / Arm64 assembly verification harnesses) run with zero external packages:
+All 28 unit tests (covering statistical special functions, Eq. 1 fidelity, custom benchmark calibration/SHA-256 hash-locking & anti-tampering gates, research-dossier gating, trade-off schemas, clean-room tamper detection, repair loops, and real Lean 4 / Arm64 assembly verification harnesses) run with zero external packages:
 
 ```bash
 python3 -m unittest discover -s scripts -p 'test_*.py' -v
@@ -243,6 +243,6 @@ Every quantitative threshold, role boundary, and statistical test inside `/optim
 
 ## Companion GUI Plugin, Credits & License
 
-- **Companion Visual Suite:** Looking for a native interactive GUI workflow combining Feature Builder, Optimizer, and Error Checker? See [**Builder Suite for Google Antigravity**](https://github.com/wildwoodai/Builder-Suite-for-Google-Antigravity).
+- **Companion Visual Suite:** Looking for a native interactive GUI workflow across the 4-tool suite (**Feature Builder**, **Optimizer**, **Error Checker**, and **Security Audit**)? See [**Builder Suite for Google Antigravity**](https://github.com/wildwoodai/Builder-Suite-for-Google-Antigravity).
 - **Attributions & Sources:** Full academic, open-source, and research attributions are documented in [NOTICE](./NOTICE).
 - **License:** Released under the [MIT License](./LICENSE) © 2026 Wildwood AI.

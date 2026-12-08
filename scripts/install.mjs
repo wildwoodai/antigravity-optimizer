@@ -17,8 +17,10 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, "..");
+const SKILL_NAME = "optimizer";
 
 const EXCLUDED_NAMES = new Set([
+  ".agents",
   ".git",
   "__pycache__",
   ".optimizer",
@@ -46,6 +48,8 @@ Options:
 function parseArgs(argv) {
   let mode = "global";
   let projectDir = null;
+  let sawGlobal = false;
+  let sawProject = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -53,6 +57,7 @@ function parseArgs(argv) {
       printHelp();
       process.exit(0);
     } else if (arg === "--global") {
+      sawGlobal = true;
       mode = "global";
       projectDir = null;
     } else if (arg === "--project") {
@@ -61,6 +66,7 @@ function parseArgs(argv) {
         console.error("Error: --project requires a directory path.");
         process.exit(2);
       }
+      sawProject = true;
       mode = "project";
       projectDir = path.resolve(next);
       i += 1;
@@ -70,12 +76,18 @@ function parseArgs(argv) {
         console.error("Error: --project= requires a non-empty directory path.");
         process.exit(2);
       }
+      sawProject = true;
       mode = "project";
       projectDir = path.resolve(val);
     } else {
       console.error(`Error: Unknown option '${arg}'. Run with --help for usage.`);
       process.exit(2);
     }
+  }
+
+  if (sawGlobal && sawProject) {
+    console.error("Error: --global and --project cannot be used together.");
+    process.exit(2);
   }
 
   return { mode, projectDir };
@@ -89,6 +101,112 @@ function shouldExclude(name) {
   return false;
 }
 
+function lstatOrNull(targetPath) {
+  try {
+    return fs.lstatSync(targetPath);
+  } catch (err) {
+    if (err && (err.code === "ENOENT" || err.code === "ENOTDIR")) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+function canonicalizePath(targetPath, depth = 0) {
+  if (depth > 40) {
+    throw new Error(`Too many levels of symbolic links resolving '${targetPath}'.`);
+  }
+  const absTarget = path.resolve(targetPath);
+  const trailing = [];
+  let cur = absTarget;
+
+  while (true) {
+    const lst = lstatOrNull(cur);
+    if (lst) {
+      if (lst.isSymbolicLink()) {
+        try {
+          const realCur = fs.realpathSync.native(cur);
+          return trailing.length > 0 ? path.join(realCur, ...trailing) : realCur;
+        } catch {
+          // Dangling symlink: resolve its link target relative to its parent directory.
+          const linkTarget = fs.readlinkSync(cur);
+          const resolvedLink = path.isAbsolute(linkTarget)
+            ? linkTarget
+            : path.resolve(path.dirname(cur), linkTarget);
+          const nextPath =
+            trailing.length > 0 ? path.join(resolvedLink, ...trailing) : resolvedLink;
+          return canonicalizePath(nextPath, depth + 1);
+        }
+      }
+      const realCur = fs.realpathSync.native(cur);
+      return trailing.length > 0 ? path.join(realCur, ...trailing) : realCur;
+    }
+
+    const parent = path.dirname(cur);
+    if (parent === cur) {
+      return absTarget;
+    }
+    trailing.unshift(path.basename(cur));
+    cur = parent;
+  }
+}
+
+function normalizeForCompare(p) {
+  const resolved = path.resolve(p);
+  return process.platform === "darwin" || process.platform === "win32"
+    ? resolved.toLowerCase()
+    : resolved;
+}
+
+function isEqualOrDescendant(parentPath, childPath) {
+  const rel = path.relative(
+    normalizeForCompare(parentPath),
+    normalizeForCompare(childPath),
+  );
+  return (
+    rel === "" ||
+    (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
+  );
+}
+
+function isStrictlyInside(parentPath, childPath) {
+  const rel = path.relative(
+    normalizeForCompare(parentPath),
+    normalizeForCompare(childPath),
+  );
+  return (
+    rel !== "" &&
+    rel !== ".." &&
+    !rel.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(rel)
+  );
+}
+
+function assertNoSymlinkComponents(baseDir, relComponents) {
+  let cur = baseDir;
+  for (let i = 0; i < relComponents.length; i += 1) {
+    cur = path.join(cur, relComponents[i]);
+    const lst = lstatOrNull(cur);
+    if (!lst) {
+      // Component does not exist yet; subsequent components cannot exist either.
+      return;
+    }
+    if (lst.isSymbolicLink()) {
+      console.error(
+        `Error: Refusing to install because target path component '${cur}' is a symbolic link.`,
+      );
+      process.exit(2);
+    }
+    const isFinal = i === relComponents.length - 1;
+    if (!isFinal && !lst.isDirectory()) {
+      console.error(
+        `Error: Refusing to install because parent path component '${cur}' is not a directory.`,
+      );
+      process.exit(2);
+    }
+  }
+}
+
 function copyTree(srcDir, dstDir) {
   fs.mkdirSync(dstDir, { recursive: true });
   const entries = fs.readdirSync(srcDir, { withFileTypes: true });
@@ -100,16 +218,19 @@ function copyTree(srcDir, dstDir) {
     const srcPath = path.join(srcDir, entry.name);
     const dstPath = path.join(dstDir, entry.name);
 
-    if (entry.isDirectory()) {
+    if (entry.isSymbolicLink()) {
+      // Skip symlinks safely — never copy potentially escaping symlinks
+      continue;
+    } else if (entry.isDirectory()) {
       fileCount += copyTree(srcPath, dstPath);
     } else if (entry.isFile()) {
       fs.copyFileSync(srcPath, dstPath);
-      const stat = fs.statSync(srcPath);
-      fs.chmodSync(dstPath, stat.mode);
-      fileCount += 1;
-    } else if (entry.isSymbolicLink()) {
-      const linkTarget = fs.readlinkSync(srcPath);
-      fs.symlinkSync(linkTarget, dstPath);
+      try {
+        const stat = fs.statSync(srcPath);
+        fs.chmodSync(dstPath, stat.mode);
+      } catch {
+        // Ignore chmod errors on filesystems that do not support POSIX modes
+      }
       fileCount += 1;
     }
   }
@@ -120,24 +241,13 @@ function copyTree(srcDir, dstDir) {
 function main() {
   const { mode, projectDir } = parseArgs(process.argv.slice(2));
 
-  const targetDir =
+  const baseDir =
     mode === "project"
-      ? path.join(projectDir, ".agents", "skills", "optimizer")
-      : path.join(os.homedir(), ".gemini", "config", "skills", "optimizer");
-
-  // Guard against installing the repo directly on top of itself
-  const resolvedSrc = fs.realpathSync(REPO_ROOT);
-  if (fs.existsSync(targetDir)) {
-    const resolvedDst = fs.realpathSync(targetDir);
-    if (resolvedSrc === resolvedDst) {
-      console.log(`Optimizer skill is already located at ${targetDir}.`);
-      console.log("\nActivation in Google Antigravity:");
-      console.log("  1. Run /skills reload");
-      console.log("  2. Invoke /optimizer in any workspace");
-      return;
-    }
-    fs.rmSync(targetDir, { recursive: true, force: true });
-  }
+      ? projectDir
+      : path.join(os.homedir(), ".gemini", "config", "skills");
+  const relComponents =
+    mode === "project" ? [".agents", "skills", SKILL_NAME] : [SKILL_NAME];
+  const destDir = path.join(baseDir, ...relComponents);
 
   // Ensure SKILL.md exists in source before copying
   if (!fs.existsSync(path.join(REPO_ROOT, "SKILL.md"))) {
@@ -145,19 +255,85 @@ function main() {
     process.exit(1);
   }
 
-  const copied = copyTree(REPO_ROOT, targetDir);
+  // If baseDir already exists, ensure it resolves to a directory (not a regular file).
+  const baseLstat = lstatOrNull(baseDir);
+  if (baseLstat) {
+    let baseStat;
+    try {
+      baseStat = fs.statSync(baseDir);
+    } catch {
+      console.error(`Error: Base directory '${baseDir}' is a broken symbolic link or inaccessible.`);
+      process.exit(2);
+    }
+    if (!baseStat.isDirectory()) {
+      console.error(`Error: Base path '${baseDir}' exists and is not a directory.`);
+      process.exit(2);
+    }
+  }
+
+  // Walk every target component under baseDir BEFORE any rmSync/mkdirSync and refuse any symlink.
+  assertNoSymlinkComponents(baseDir, relComponents);
+
+  // Canonicalize repoRoot, baseDir, and destDir (handling dangling symlinks via lstatSync)
+  // and verify containment + non-overlap before touching disk.
+  const resolvedRepoRoot = fs.realpathSync.native(REPO_ROOT);
+  let resolvedBase;
+  let resolvedDest;
+  try {
+    resolvedBase = canonicalizePath(baseDir);
+    resolvedDest = canonicalizePath(destDir);
+  } catch (err) {
+    console.error(`Error: Unable to canonicalize destination '${destDir}': ${err.message}`);
+    process.exit(2);
+  }
+
+  if (
+    path.basename(destDir) !== SKILL_NAME ||
+    path.basename(resolvedDest) !== SKILL_NAME ||
+    !isStrictlyInside(resolvedBase, resolvedDest)
+  ) {
+    console.error(
+      `Error: Refusing to install because canonical destination '${resolvedDest}' is not strictly inside '${resolvedBase}' with basename '${SKILL_NAME}'.`,
+    );
+    process.exit(2);
+  }
+
+  if (
+    isEqualOrDescendant(resolvedRepoRoot, resolvedDest) ||
+    isEqualOrDescendant(resolvedDest, resolvedRepoRoot)
+  ) {
+    console.error(
+      `Error: Refusing to install because destination '${resolvedDest}' overlaps source repository '${resolvedRepoRoot}'.`,
+    );
+    console.error(
+      "Choose a target directory outside the antigravity-optimizer repository (or omit --project for a global install).",
+    );
+    process.exit(2);
+  }
+
+  // Re-check final target with lstatSync (never existsSync) right before rmSync/mkdirSync.
+  const existingDest = lstatOrNull(destDir);
+  if (existingDest) {
+    if (existingDest.isSymbolicLink()) {
+      console.error(`Error: Refusing to remove symbolic link at '${destDir}'.`);
+      process.exit(2);
+    }
+    fs.rmSync(destDir, { recursive: true, force: true });
+  }
+
+  const copied = copyTree(resolvedRepoRoot, destDir);
 
   console.log(`Installed Antigravity Optimizer (/optimizer) (${copied} files)`);
   console.log(`  Scope:       ${mode === "project" ? `project (${projectDir})` : "global"}`);
-  console.log(`  Destination: ${targetDir}`);
-  console.log(`  CLI Engine:  ${path.join(targetDir, "scripts", "dd_campaign.py")}`);
+  console.log(`  Destination: ${destDir}`);
+  console.log(`  CLI Engine:  ${path.join(destDir, "scripts", "dd_campaign.py")}`);
   console.log("");
   console.log("Next steps in Google Antigravity:");
   console.log("  1. Run /skills reload");
   console.log("  2. Run /optimizer in your project chat");
   console.log("");
   console.log("Optional CLI check:");
-  console.log(`  python3 "${path.join(targetDir, "scripts", "dd_campaign.py")}" --help`);
+  console.log(`  python3 "${path.join(destDir, "scripts", "dd_campaign.py")}" --help`);
 }
 
 main();

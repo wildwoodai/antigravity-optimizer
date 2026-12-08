@@ -1,7 +1,7 @@
 /-
   Arm64Semantics.lean — Self-contained Lean 4 Armv8-A (AArch64) Machine-Code
   Decoder, Operational Semantics, and Observational Equivalence Specification
-  for Builder Suite's Lean 4 Assembly Optimization Gate (`lean_asm_gate.py`).
+  for Antigravity Optimizer's Lean 4 Assembly Equivalence Gate (`lean_asm_gate.py`).
 
   Zero external dependencies (compiles directly with standard Lean 4).
   Zero `sorry`, zero custom `axiom`, zero `native_decide`, zero `unsafe`.
