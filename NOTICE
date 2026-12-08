@@ -1,0 +1,91 @@
+NOTICE — Third-Party Research, Methodologies & Attributions
+===========================================================
+
+Antigravity Optimizer (`antigravity-optimizer`)
+Copyright (c) 2026 Wildwood AI
+Licensed under the MIT License (see LICENSE).
+
+This standalone headless skill and its zero-dependency Python 3 campaign and
+formal verification engines (`scripts/dd_campaign.py`, `scripts/lean_asm_gate.py`,
+`scripts/lean_arm64/Arm64Semantics.lean`) build upon, implement, or draw
+inspiration from the following published research papers, engineering systems,
+and open-source projects:
+
+1. DuoDiscover (Google Research, UC Berkeley, Stanford University)
+   - Paper: "DuoDiscover: Scaling Autonomous Discovery Beyond the Evaluation
+     Bottleneck" (arXiv:2610.17184v1, October 12, 2026).
+   - Authors: Shubham Agarwal, Akshat Gupta, Mike Heddes, Dilara Soylu, Rui Meng,
+     Patrick Tser Jern Kon, Jiefeng Chen, Mert Cemri, Shu Liu, Abe Gonzalez,
+     Akanksha Jain, Bhavana Dalvi Mishra, Linfeng Song, Vilobh Meshram,
+     Xiangru Tang, Jinsung Yoon, Aditya Parameswaran, Ion Stoica, Vahab Mirrokni,
+     Burak Gokturk, Parthasarathy Ranganathan, Tomas Pfister, Nanyun Peng, and
+     Chun-Liang Li.
+   - Contributions referenced: Co-discovered per-target yardsticks, Appendix A.1
+     Eq. 1 pooled log-residual noise floor (95% chi-squared UCB), 1% separation
+     floor, noise-filtered restricted Kendall's tau and permutation fidelity
+     testing, bottom-up multi-agent fleet orchestration (Spawn/Terminate,
+     Bandit Allocation, Brief, Transfer, Combine), and Student-t LCB final
+     candidate selection.
+   - URL: https://arxiv.org/abs/2610.17184
+
+2. Google Antigravity Teamwork Codebase Optimization
+   - Article: "Autonomous Codebase Optimization with Teamwork" (December 3, 2026).
+   - Contributions referenced: Clean-Room Trust Boundary, role separation
+     (Sentinel, Orchestrator, Branched Workers, Combiner, Critic, Analyst,
+     isolated Clean-Room Evaluator, independent Victory Auditor), and
+     development / demo / benchmark Integrity Modes.
+   - URL: https://antigravity.google/blog/autonomous-codebase-optimization-with-teamwork/
+
+3. Autoresearch v2 (`AndrewK404/autoresearch-v2`, MIT License)
+   - Contributions referenced: L1 -> L2 -> L3 -> L4 strategy escalation ladder,
+     pre-evaluation numeric falsifiers, bounded cold-startable MEMORY.md,
+     multi-keep LESSONS.md promotion, and explicit reasoning logs.
+
+4. Kernel-Checked Machine-Code Equivalence Proofs & Formal ISA Semantics
+   - Tacit Research: "Optimizing beyond the compiler with kernel-checked
+     equivalence proofs" (December 4, 2026).
+     URL: https://tacitresearch.com/blog/proved-faster-machine-code/
+     Contributions referenced: Fixed observational equivalence theorem for
+     machine-code rewrites, build-time `.s` substitution (Footnote 5), hardware
+     security invariants (PAC/BTI/signal-stack/constant-time), and paired 11-run
+     alternating A/B vs. A/A control spread timing verification (Footnote 9).
+   - Lean 4 Proof Assistant & Kernel: Lean Focused Research Organization (Lean FRO).
+     URL: https://lean-lang.org/
+   - Lean 4 Arm64 / LNSym & s2n-bignum Formal Semantics: Google DeepMind and
+     AWS Automated Reasoning Group.
+   - Alive2 LLVM-IR Translation Validation: Nuno P. Lopes, Juneyoung Lee,
+     Chung-Kil Hur, Zhengyang Liu, and John Regehr, "Alive2: Bounded Translation
+     Validation for LLVM" (PLDI 2021).
+
+5. Foundational RL Overoptimization, Verbal RL, Multi-Fidelity Bandits & Statistics
+   - Leo Gao, John Schulman, Jacob Hilton, "Scaling Laws for Reward Model
+     Overoptimization" (ICML 2023).
+   - Joar Skalse, Nikolaus H. R. Howe, Dmitrii Krasheninnikov, David Krueger,
+     "Defining and Characterizing Reward Hacking" (NeurIPS 2022).
+   - Jacek Karwowski, Oliver Hayman, Xingjian Bai, Klaus Kiendlhofer, Charlie
+     Griffin, Joar Skalse, "Goodhart's Law in Reinforcement Learning" (ICLR 2024).
+   - Noah Shinn, Federico Cassano, Ashwin Gopinath, Karthik Narasimhan, Shunyu
+     Yao, "Reflexion: Language Agents with Verbal Reinforcement Learning"
+     (NeurIPS 2023).
+   - Mert Yuksekgonul, Federico Bianchi, Joseph Boen, Sheng Liu, Pan Lu, Zhi
+     Huang, Carlos Guestrin, James Zou, "Optimizing generative AI by
+     backpropagating language model feedback" (TextGrad, Nature 2025).
+   - Wang et al., "ThetaEvolve: Test-Time Learning on Open Problems" (ICML 2026).
+   - Kirthevasan Kandasamy, Gautam Dasarathy, Junier Oliva, Jeff Schneider,
+     Barnabas Poczos, "Gaussian Process Bandit Optimisation with Multi-Fidelity
+     Evaluations" (NeurIPS 2016).
+   - Lisha Li, Kevin Jamieson, Giulia DeSalvo, Afshin Rostamizadeh, Ameet
+     Talwalkar, "Hyperband: A Novel Bandit-Based Approach to Hyperparameter
+     Optimization" (JMLR 2018).
+   - Maurice G. Kendall, "A New Measure of Rank Correlation" (Biometrika, 1938).
+   - Gene M. Amdahl, "Validity of the Single Processor Approach to Achieving Large
+     Scale Computing Capabilities" (AFIPS, 1967).
+
+Disclaimer of Non-Affiliation
+-----------------------------
+`antigravity-optimizer` is an independent open-source project maintained by
+Wildwood AI. It is not officially affiliated with, sponsored by, or endorsed by
+Google, Google DeepMind, UC Berkeley, Stanford University, Tacit Research,
+Amazon Web Services (AWS), or the Lean Focused Research Organization (Lean FRO).
+All product names, trademarks, and registered trademarks are the property of
+their respective owners.
