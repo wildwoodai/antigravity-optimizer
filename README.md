@@ -30,15 +30,15 @@ Naive agent optimization loops fail on real production software in four predicta
 ```mermaid
 flowchart TD
     P0["Phase 00-Pre: Confirm Goals (Performance / Efficiency / Cost), Trade-Off Priority & Read-Only Cloud Baselines"]
-    P0B["Phase 00-Bench: Detect Existing Benchmarks or Build, Calibrate (>= 4x, CV% <= 15%) & SHA-256 Hash-Lock Custom Harness"]
+    P0B["Phase 00-Bench: opt-benchmark-architect User-Wait & Loading-Screen Audit -> Mix-and-Match, Calibrate (>= 4x, CV% <= 15%) & SHA-256 Lock"]
     P1["Phase 00A & 00B: 3-Lens Codebase Survey + Deep External SOTA Research (Mechanical Gate: record-research)"]
     P2["Phase 00C: Evidence-Backed Target Menu & Trade-Off Options (record-discovery -> User Picks Benchmark Scope)"]
     S2["Stage 2: Untouched >= 4x Clean-Room Baselines (I_func, I_UI, I_qual) -> Modest vs Ambitious ROI & 1-Target Pilot"]
-    S3A["Stage 3 Workers: Isolated Worktrees + Co-Discovered Yardsticks g_T (20x-50x Faster Proxies + SHA-256 .patch)"]
-    S3B["Clean-Room Evaluator (Sole Ledger Writer): 5-Stage Gate (Audit, Unit/Bench, I_func, I_UI, Lossless I_qual) + Eq. 1 Fidelity"]
+    S3A["Stage 3 Workers: Isolated Worktrees + Co-Discovered Yardsticks g_T (Smoke/Quality Guarded + SHA-256 .patch)"]
+    S3B["Clean-Room Evaluator (Sole Ledger Writer): verify-iteration SHA-256 Receipt (shell=False, Auto-UI) + 5-Stage Gate & Eq. 1 Fidelity"]
     S3C["Orchestrator Bandit (bandit-allocate): L1-L4 Escalation, Transfer, Combine, Cap Checks & Bounded Repair Loop"]
     S4A["Stage 4 Selection: Student-t 95% LCB & Median Re-Eval Score (select-best)"]
-    S4B["Independent Victory Auditor: Fresh 5-Stage Re-Execution (victory-check --min-reevals 2 + cleanroom-audit)"]
+    S4B["Independent Victory Auditor: Fresh 5-Stage Re-Execution + Receipt Check (victory-check --min-reevals 2 + cleanroom-audit)"]
     S4C["Opt-In Native Assembly Tier (Compiled Binaries Only, OFF by Default): Lean 4 Arm64 Proof + PAC/BTI + 11-Run A/B"]
     DONE["Lock & Learn Closure: Regression Tests + LESSONS.md + Clean Allowlisted .patch for Human-Signed Commit"]
 
@@ -118,19 +118,19 @@ cd antigravity-optimizer
 
 # Global install (~/.gemini/config/skills/optimizer + ~/.gemini/config/agents/opt-benchmark-architect.md) — default
 node scripts/install.mjs
+
+# Or project/team install (<repo>/.agents/skills/optimizer + <repo>/.agents/agents/opt-benchmark-architect.md)
+node scripts/install.mjs --project /path/to/your-repo
 ```
 
-### Option 2: Direct `git clone` (Skill Only)
+### Option 2: Direct `git clone`
 
 ```bash
 git clone https://github.com/wildwoodai/antigravity-optimizer.git \
   ~/.gemini/config/skills/optimizer
+mkdir -p ~/.gemini/config/agents
 cp ~/.gemini/config/skills/optimizer/agents/opt-benchmark-architect.md \
   ~/.gemini/config/agents/
-```
-
-# Or project/team install (<repo>/.agents/skills/optimizer)
-node scripts/install.mjs --project /path/to/your-repo
 ```
 
 ### Activate in Google Antigravity
@@ -151,18 +151,19 @@ python3 "$OPT_CLI" --help
 | Subcommand | Stage | Purpose |
 |---|---|---|
 | `record-criteria` | Phase 00-Pre | Persist confirmed optimization criteria (`performance`, `efficiency`, `cost`), `tradeoff-priority`, and per-target trade-off picks |
-| `record-benchmark-plan` | Phase 00-Bench | Persist existing vs. custom benchmark mode (`existing \| build-custom \| both`), detected suites, custom spec, and `repo-benchmarks \| campaign-only` storage choice |
+| `record-benchmark-plan` | Phase 00-Bench | Persist mix-and-match benchmark plan (`existing \| build-custom \| both`), unified package selection, `--external-repos` GitHub URLs, `--user-wait-moments`, `--publish-to-github-at-end`, and storage choice |
 | `lock-benchmark` | Phase 00-Bench | Enforce `>= 4` finite untouched calibration runs (`CV% <= 15%`), SHA-256 hash-lock custom benchmark scripts/fixtures strictly inside `--repo-root` (`custom_benchmark.json`), and arm `init` & `cleanroom-audit` anti-tampering gates |
 | `record-research` | Phase 00A/00B | Mechanical gate validating codebase survey + deep external SOTA research dossier (`>= 2` findings, `>= 3` queries, `>= 2` URLs) |
 | `record-discovery` | Phase 00C | Validate & save research-backed benchmarkable targets (`research_refs`, `criteria_impacts`, `tradeoff_options`) & tiered Option A/B/C budget estimates |
 | `estimate-budget` | Stage 1–2 | Estimate wall-clock hours, API-equivalent token burn, and weekly quota ranges |
 | `baseline-progress` | Stage 2 | Track live untouched baseline progress (`starting \| running \| completed \| idle`) |
 | `set-goals` / `select-goal` | Stage 2 | Publish measured baselines, per-target ROI verdicts (`high \| medium \| low \| skip`), and Modest vs. Ambitious goals; lock user's selection |
-| `init` | Stage 3 | Freeze `contract.json` (metric, commands, allowlist, lossless policy, hard caps) and scaffold cold-startable `MEMORY.md` & `LESSONS.md` |
+| `init` | Stage 3 | Freeze `contract.json` (auto-enabling `has_ui` on GUI platforms unless `--no-ui` passed; enforcing `--surrounding-check-cmd`, `--ui-check-cmd`, allowlist bounds & `ANTI_GAMING_ALLOWLIST_OVERLAP`) and scaffold `MEMORY.md` & `LESSONS.md` |
 | `record-baseline` | Stage 2–3 | Freeze verified untouched $x_0$ surrounding-feature, UI, and lossless output-quality manifest (`baseline_manifest.json`) |
 | `snapshot` | Stage 3 | Capture SHA-256 content-hashed snapshot + allowlisted `.patch` (no `git commit`) |
-| `register-yardstick` / `record-yardstick-eval` | Stage 3 | Register target $T$ + fast local proxy $g_T$ ($w_T$, $c_g$, $c_f$) and log fast inner-loop scores |
-| `record-eval` | Stage 3 | Clean-Room Evaluator sole-writer append to SHA-256 hash-chained `ledger.jsonl` (enforces $C_{\text{unit}} \land I_{\text{func}} \land I_{\text{UI}} \land I_{\text{qual}} \land A_{\text{cleanroom}}$ + triggers `fidelity-test`) |
+| `register-yardstick` / `record-yardstick-eval` | Stage 3 | Register target $T$ + fast local proxy $g_T$ ($w_T$, $c_g$, $c_f$; requiring `--includes-regression-smoke` & `--includes-quality-guard` in lossless mode) and log fast inner-loop scores |
+| `verify-iteration` | Stage 3–4 | Mechanically execute Stages A–E (`cleanroom-audit`, `correctness_cmd`, `surrounding_check_cmd`, `ui_check_cmd`, `quality_check_cmd`) safely with `shell=False` and write a tamper-evident SHA-256 receipt (`verification_receipts/<HASH>.json`) |
+| `record-eval` | Stage 3 | Clean-Room Evaluator sole-writer append to SHA-256 hash-chained `ledger.jsonl` (requires valid `verify-iteration` receipt + $C_{\text{unit}} \land I_{\text{func}} \land I_{\text{UI}} \land I_{\text{qual}} \land A_{\text{cleanroom}}$ + triggers `fidelity-test`) |
 | `fidelity-test` | Stage 3 | Run exact Appendix A.1 Eq. 1 noise-filtered Kendall's $\tau$ + one-sided permutation test |
 | `bandit-allocate` | Stage 3 | Compute UCB/headroom arm priorities, L1–L4 strategy escalation, regression-repair dispatches, Combiner triggers, and hard cap stops |
 | `document-win` | Stage 3 | Record crisp "What Changed & Why" provenance for confirmed lossless wins |
@@ -190,7 +191,7 @@ python3 "$ASM_CLI" --help
 
 ### Running the Unit Test Suite
 
-All 28 unit tests (covering statistical special functions, Eq. 1 fidelity, custom benchmark calibration/SHA-256 hash-locking & anti-tampering gates, research-dossier gating, trade-off schemas, clean-room tamper detection, repair loops, and real Lean 4 / Arm64 assembly verification harnesses) run with zero external packages:
+All 40 unit tests (covering statistical special functions, Eq. 1 fidelity, custom benchmark calibration/SHA-256 hash-locking & anti-tampering gates, `verify-iteration` SHA-256 receipts & auto-`has_ui`, yardstick smoke/quality guards, research-dossier gating, trade-off schemas, clean-room tamper detection, repair loops, and real Lean 4 / Arm64 assembly verification harnesses) run with zero external packages:
 
 ```bash
 python3 -m unittest discover -s scripts -p 'test_*.py' -v
@@ -248,6 +249,35 @@ Every quantitative threshold, role boundary, and statistical test inside `/optim
 - **Reward Overoptimization & Goodhart's Law:** Leo Gao, John Schulman, Jacob Hilton, *"Scaling Laws for Reward Model Overoptimization"* (ICML 2023); Joar Skalse, Nikolaus H. R. Howe, Dmitrii Krasheninnikov, David Krueger, *"Defining and Characterizing Reward Hacking"* (NeurIPS 2022); Jacek Karwowski, Oliver Hayman, Xingjian Bai, Klaus Kiendlhofer, Charlie Griffin, Joar Skalse, *"Goodhart's Law in Reinforcement Learning"* (ICLR 2024).
 - **Verbal RL & Test-Time Evolution:** Noah Shinn, Federico Cassano, Ashwin Gopinath, Karthik Narasimhan, Shunyu Yao, *"Reflexion: Language Agents with Verbal Reinforcement Learning"* (NeurIPS 2023); Mert Yuksekgonul et al., *"Optimizing generative AI by backpropagating language model feedback"* (TextGrad, *Nature* 2025); Wang et al., *"ThetaEvolve: Test-Time Learning on Open Problems"* (ICML 2026).
 - **Multi-Fidelity Bandits, Rank Statistics & Speedup Bounds:** Kirthevasan Kandasamy, Gautam Dasarathy, Junier Oliva, Jeff Schneider, Barnabás Póczos, *"Gaussian Process Bandit Optimisation with Multi-Fidelity Evaluations"* (NeurIPS 2016); Lisha Li, Kevin Jamieson, Giulia DeSalvo, Afshin Rostamizadeh, Ameet Talwalkar, *"Hyperband: A Novel Bandit-Based Approach to Hyperparameter Optimization"* (JMLR 2018); Maurice G. Kendall, *"A New Measure of Rank Correlation"* (*Biometrika*, 1938); Gene M. Amdahl, *"Validity of the Single Processor Approach to Achieving Large Scale Computing Capabilities"* (AFIPS 1967).
+
+---
+
+## Repository Structure
+
+```text
+antigravity-optimizer/
+├── SKILL.md                                 # Standalone headless /optimizer Antigravity skill
+├── README.md                                # Documentation, CLI reference & research foundations
+├── NOTICE                                   # Academic, open-source & upstream attributions
+├── LICENSE                                  # MIT License
+├── agents/
+│   └── opt-benchmark-architect.md           # Specialist User-Wait & Loading-Screen Benchmark Architect (model: inherit)
+├── references/
+│   ├── benchmark-architect.md               # Phase 0 User-Wait & Loading-Screen Audit + GitHub package standards
+│   ├── platform-macos.md                    # macOS Desktop profiling, parity & opt-in Lean 4 Arm64 playbook
+│   ├── platform-windows.md                  # Windows Desktop profiling, parity & Alive2/Arm64 playbook
+│   ├── platform-ios.md                      # iOS / iPadOS ProMotion, Jetsam & Metal/ANE playbook
+│   ├── platform-web.md                      # Web / SPA / PWA Core Web Vitals, bundle & Playwright parity playbook
+│   ├── platform-backend.md                  # Backend / API / CLI / Linux latency, SQL & cloud-spend playbook
+│   └── rl-workloads-playbook.md             # ML / RL & stochastic multi-seed workload playbook
+└── scripts/
+    ├── install.mjs                          # Zero-dependency global & project-local skill + agent installer
+    ├── dd_campaign.py                       # DuoDiscover RL campaign engine, verify-iteration receipts & gates
+    ├── lean_asm_gate.py                     # Opt-in Lean 4 kernel-checked Arm64 proof & 11-run A/B gate
+    ├── lean_arm64/Arm64Semantics.lean       # Built-in Lean 4 Arm64 semantics harness
+    ├── test_dd_campaign.py                  # Unit tests for campaign engine, receipts, lock & fidelity gates
+    └── test_lean_asm_gate.py                # Unit tests for Arm64 extraction, security, Lean proof & A/B gate
+```
 
 ---
 
