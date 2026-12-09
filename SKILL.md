@@ -18,10 +18,10 @@ Runs RL-grounded optimization (**DuoDiscover**, `arXiv:2610.17184` + `/autoresea
 > **8 Absolute Guarantees:**
 > 1. **Strict Model Lock (`Model: "inherit"`):** Never switch away from the user's model/effort. Pass `Model: "inherit"` on `invoke_subagent` and omit `model` on `swarm`.
 > 2. **Goals & Cloud Baselines FIRST (Phase 00-Pre):** Confirm `performance`/`efficiency`/`cost` and tie-breaker (`record-criteria`) before discovery/benchmarking. If `cost` is enabled, collect read-only cloud CLI baselines or modeled estimates and disclose trade-offs honestly.
-> 3. **Benchmark Detection & Hash-Locked Custom Harness (Phase 00-Bench):** Scan read-only for existing suites (`record-benchmark-plan`). For custom harnesses, calibrate `>= 4×` (`CV% <= 15%`), obtain user approval, and SHA-256 hash-lock via `lock-benchmark` before Phase 00C/Stage 2/Stage 3 — blocking tampering in `init`, `record-eval`, `cleanroom-audit`, and `victory-check`.
+> 3. **User-Wait Benchmark Architect, Loading-Screen Audit & SHA-256 Hash-Lock (Phase 00-Bench):** Scan read-only for existing runnable suites (filtering out helpers/docs and explaining each in `<= 4` plain-English bullets). Offer mix-and-match benchmarks: the **Recommended Unified User-Wait Benchmark Package** authored by `opt-benchmark-architect` (`Model: "inherit"`, timing every non-trivial user wait including **Loading Screens / Splash Screens > 150 ms** end-to-end), existing benchmarks, live-executed external GitHub benchmark URLs, and plain-English custom descriptions. Calibrate `>= 4×` (`CV% <= 15%`), obtain user approval, and SHA-256 hash-lock via `lock-benchmark` before Phase 00C/Stage 2/Stage 3 — blocking tampering in `init`, `record-eval`, `cleanroom-audit`, and `victory-check`.
 > 4. **Mandatory Deep Study + External SOTA Research (Phase 00A → 00B):** Survey scoped code, run multi-source external research (`search_web`, official docs, papers, benchmarks, provider pricing), and pass `record-research`. **`record-discovery` blocks (exit `2`) until `research_dossier.json` validates and targets cite mechanisms & URLs.**
 > 5. **Lossless Output-Quality Parity ($I_{\text{qual}}$):** Never degrade visual, audio, numerical, compression, or model quality without explicit `--allow-quality-degradation`.
-> 6. **Zero Regressions ($I_{\text{func}} \land I_{\text{UI}}$):** Any candidate failing $C_{\text{unit}}$, $I_{\text{func}}$, $I_{\text{UI}}$, $I_{\text{qual}}$, or $A_{\text{cleanroom}}$ is disqualified ($\bot$).
+> 6. **Mechanical Zero-Regression Verification per Iteration ($I_{\text{func}} \land I_{\text{UI}}$):** `init` auto-enables `has_ui = True` on GUI platforms (`web`, `macos`, `windows`, `ios`; opt out only via `--no-ui`), requires non-empty `--surrounding-check-cmd` / `--ui-check-cmd`, and `verify-iteration` mechanically runs Stages A–E (`shell=False`, no shell metacharacters) to issue a SHA-256 receipt enforced by `record-eval` and `victory-check`. Any candidate failing $C_{\text{unit}}$, $I_{\text{func}}$, $I_{\text{UI}}$, $I_{\text{qual}}$, or $A_{\text{cleanroom}}$ is disqualified ($\bot$).
 > 7. **Zero Autonomous `git commit`:** Use isolated worktrees + `dd_campaign.py snapshot` (SHA-256 + `.patch`); hand off audited diffs for human-signed commits.
 > 8. **Default Parallel Multi-Agent Execution (`/swarm` + `/teamwork`):** Unless single-agent mode is requested:
 >    - **Phase 00A/00B & Stage 2:** Parallel read-only lens auditors (`codebase`, `internal-resource`, `external-provider`) via `/swarm` (`workspace: "inherit"`, omit `model`) or `research` subagents (`Model: "inherit"`).
@@ -79,24 +79,32 @@ python3 "$OPT_CLI" --help
 
 ---
 
-### 0b. Phase 00-Bench · Benchmark Detection & Hash-Locked Custom Harness
+### 0b. Phase 00-Bench · User-Wait Benchmark Architect, Loading-Screen Audit & Hash-Locked Harness
 
-Right after Phase 00-Pre — BEFORE discarding any target for lacking a benchmark:
+Right after Phase 00-Pre — BEFORE discarding any target for lacking a benchmark (read [references/benchmark-architect.md](./references/benchmark-architect.md)):
 
-1. **Scan Read-Only for Existing Suites:** Check `package.json` bench scripts, `benchmarks/`/`benches/`, `Cargo.toml` `[[bench]]`, `pytest-benchmark`/`asv`, Go `Benchmark*`, `BenchmarkDotNet`, Swift `XCTMetric`, or perf scripts.
-2. **Ask User via `ask_question` (or chat):** Choose **Build a custom benchmark harness** *(Recommended when 0 suites exist; pick `--save-location repo-benchmarks` under `benchmarks/` or `campaign-only` inside `$CAMPAIGN_DIR`)*, **Use existing benchmark(s)** *(Recommended when suites exist)*, or **Both**.
+1. **Scan Read-Only for Existing Suites:** Check `package.json` bench scripts, `benchmarks/`/`benches/`, `Cargo.toml` `[[bench]]`, `pytest-benchmark`/`asv`, Go `Benchmark*`, `BenchmarkDotNet`, Swift `XCTMetric`, or perf scripts — automatically filtering out helper/doc/report files and explaining each runnable suite in `<= 4` plain-English bullets.
+2. **Offer Mix-and-Match Benchmarks via `ask_question` (or chat):** Let the user combine any subset of:
+   - **Recommended Unified User-Wait Benchmark Package** *(default)*: Delegate to `opt-benchmark-architect` (`Model: "inherit"`) to study the app's real purpose, inventory every non-trivial moment that makes the user wait — explicitly including a **Loading-Screen, Splash & Blocking-State Audit** for any loader/spinner/splash visible `> 150 ms` — and build one cohesive, end-to-end black-box, anti-cheat, GitHub-publishable suite (`--preset smoke|standard|full`, `--tracks ...`).
+   - **Existing benchmark(s)** found in the repository.
+   - **External GitHub benchmark repo URL(s)** (shallow-cloned read-only into scratch and **executed live** against the current build — never reading stale cached `summary.json`).
+   - **Custom plain-English workflow description** (e.g., *"Opening a large file takes too long"* or *"Switching tabs stalls"*), mapped directly into an end-to-end track.
+   - Ask whether custom harness files should live under `benchmarks/<package-slug>/` (`--save-location repo-benchmarks`) or temporarily inside `$CAMPAIGN_DIR` (`--save-location campaign-only`), and whether to optionally prepare a standalone GitHub release at the end (`--publish-to-github-at-end`).
 3. **Persist Plan (`record-benchmark-plan`):**
    ```bash
    python3 "$OPT_CLI" record-benchmark-plan --campaign-dir "$CAMPAIGN_DIR" \
      --mode <existing|build-custom|both> --detected-benchmarks @detected.json \
-     [--selected-existing "<csv>"] [--custom-name "<name>" --custom-workflow "<flow>" \
-     --custom-metric "<metric>" --custom-unit "<unit>" --custom-direction <minimize|maximize> \
-     --custom-workload "<workload>"] --save-location <repo-benchmarks|campaign-only> \
+     [--use-recommended-package] [--include-custom] [--external-repos @repos.json] \
+     [--user-wait-moments @waits.json] [--selected-existing "<csv>"] \
+     [--custom-name "<name>" --custom-workflow "<flow>" --custom-metric "<metric>" \
+     --custom-unit "<unit>" --custom-direction <minimize|maximize> --custom-workload "<workload>"] \
+     --save-location <repo-benchmarks|campaign-only> [--publish-to-github-at-end] \
      --status <draft|designing|ready-for-approval> [--confirmed]
    ```
    *(Rejects `--status locked` and refuses to overwrite/unlock a locked benchmark unless `--force-unlock` is passed.)*
 4. **Calibrate (`>= 4×`, `CV% <= 15%`), Approve & SHA-256 Hash-Lock (`build-custom` / `both`):**
-   - Author a deterministic benchmark (+ synthetic/pinned fixture if needed), run `>= 4` untouched repeats verifying `CV% <= 15%`, and present the command, files, workload, metric/unit, and calibration stats in chat for explicit user approval.
+   - **Never fake black-box shipping-app startup/open timing** with `dlopen` / internal library probes, never stop open-to-play at an in-memory Frame-0 copy, and never allow loading-screen optimization by hiding a spinner while leaving the UI blank/unready.
+   - Author the cohesive benchmark (+ deterministic seeded synthetic fixtures), run `>= 4` untouched repeats verifying `CV% <= 15%`, and present the **User-Wait Coverage Matrix**, command, files, workload, metric/unit, `<= 4` plain-English bullets, and calibration stats in chat for explicit user approval.
    - **Lock read-only BEFORE Phase 00C / Stage 2 / Stage 3:**
      ```bash
      python3 "$OPT_CLI" lock-benchmark --campaign-dir "$CAMPAIGN_DIR" --repo-root "<REPO>" \
@@ -164,10 +172,10 @@ Read [references/duodiscover-rl-architecture.md](./references/duodiscover-rl-arc
      [--has-ui --ui-check-cmd "<CMD>"] --allowlist <PATH_OR_GLOB...> \
      --budget-hours <H> --fleet-size <N> [--max-hours <H>] [--max-true-evals <M>]
    ```
-   Confirm `record-baseline` and baseline `record-eval --target-id baseline` are recorded.
+   Confirm `record-baseline` (requiring non-empty verified `--surrounding-features`, `--ui-checks` when `has_ui=true`, and `--quality-checks` under lossless mode) and baseline `record-eval --target-id baseline` are recorded. (`init` auto-enables `has_ui=true` on `web`, `macos`, `windows`, and `ios` unless explicit `--no-ui` is passed for a headless CLI/library.)
 2. **Strict Role Separation & Clean-Room Trust Boundary:**
-   - **Workers (`workspace: "share"` / isolated worktrees):** Profile bottom-up, pick disjoint targets $T$ ($w_T$, Amdahl ceiling $1/(1-w_T)$), co-discover 20×–50× faster local yardsticks $g_T$ (`reduced-inputs`, `profiling-harness`, `filtered-tests`, `static-cost-model`) with smoke/quality guards, call `register-yardstick`, `record-yardstick-eval`, and `snapshot` (NEVER `git commit`, NEVER write `ledger.jsonl`).
-   - **Clean-Room Evaluator (SOLE WRITER to `ledger.jsonl`):** Applies ONLY allowlisted `.patch` onto a pristine baseline worktree; runs all 5 sequential gates (**A** `cleanroom-audit`, **B** unit tests + canonical benchmark, **C** $I_{\text{func}}$, **D** $I_{\text{UI}}$ if `has_ui=true`, **E** lossless $I_{\text{qual}}$); logs via `record-eval`, verifying locked benchmark integrity and running **Appendix A.1 Eq. 1** (`fidelity-test`: 95% $\chi^2$ UCB $\hat{\sigma}$, 1% separation floor, noise-filtered Kendall's $\tau \ge 0.5$, one-sided permutation test $\alpha = 0.05$, false-pass invalidation).
+   - **Workers (`workspace: "share"` / isolated worktrees):** Profile bottom-up, pick disjoint targets $T$ ($w_T$, Amdahl ceiling $1/(1-w_T)$), co-discover 20×–50× faster local yardsticks $g_T$ (`reduced-inputs`, `profiling-harness`, `filtered-tests`, `static-cost-model`) with mandatory `--includes-regression-smoke` and `--includes-quality-guard` flags, call `register-yardstick`, `record-yardstick-eval`, and `snapshot` (NEVER `git commit`, NEVER write `ledger.jsonl`).
+   - **Clean-Room Evaluator (SOLE WRITER to `ledger.jsonl`):** Applies ONLY allowlisted `.patch` onto a pristine baseline worktree; runs **`dd_campaign.py verify-iteration --campaign-dir "$CAMPAIGN_DIR" --snapshot-hash <HASH> --worktree <CLEANROOM_WT>`** to mechanically execute Stage **A** (`cleanroom-audit`), **B** (`correctness_cmd`), **C** (`surrounding_check_cmd`), **D** (`ui_check_cmd` when `has_ui=true`), and **E** (`quality_check_cmd`) with `shell=False` and emit a SHA-256 receipt (`verification_receipts/<HASH>.json`); measures canonical benchmark $R_{\text{perf}}$; and logs via `record-eval` (mechanically enforcing the verification receipt, locked benchmark integrity, and **Appendix A.1 Eq. 1** `fidelity-test`).
    - **Orchestrator (NEVER edits source):** Runs `bandit-allocate` after every true eval for UCB arm priorities (`EXPLORE` overlap ≤ 15–18%), **L1 → L2 → L3 → L4 Escalation** (early escalation + read-only **Analyst** on 5-eval plateau), **Keep-Gains-Fix-Regressions Repair Loop** (max 3 attempts on Stage C/D regressions for high-gain lossless candidates, else quarantine), **Combiner** merges across ≥ 2 disjoint targets, and cap/goal stops (`cap_status.cap_reached` / `goal_status.goal_achieved`).
    - **Living Memory & Wins:** Log wins via `document-win`; maintain `$CAMPAIGN_DIR/MEMORY.md` (≤ 400 lines) and `$CAMPAIGN_DIR/LESSONS.md` (≥ 2 confirming lossless keeps).
    - **Opt-In Native Assembly Tier (ONLY with `--enable-assembly-addon`):** Follow [references/lean-arm64-equivalence.md](./references/lean-arm64-equivalence.md) & [references/macos-desktop-integration.md](./references/macos-desktop-integration.md) via `ASM_CLI` (`extract-obj`, `check-eligibility`, `check-security`, `verify-proof --run-kernel`, `ab-benchmark --runs 11`, `record-proof`).
@@ -177,15 +185,16 @@ Read [references/duodiscover-rl-architecture.md](./references/duodiscover-rl-arc
 ### 4. Stage 4 (Phase 4) — Student-$t$ LCB Selection, Victory Auditor & Lock & Learn
 
 1. **Risk-Averse Selection (`select-best`):** Re-evaluate top zero-regression candidate(s) `>= 2–3×` in Clean-Room Evaluator; run `python3 "$OPT_CLI" select-best --campaign-dir "$CAMPAIGN_DIR"` to choose $\arg\max_x \text{LCB}_{0.95}(x)$ and report the **median** score.
-2. **Independent Victory Auditor (`victory-check` + `cleanroom-audit`):** Spawn a fresh-context Victory Auditor (`Model: "inherit"`, zero shared worker history) to re-run from scratch on the staged workspace:
-   - `python3 "$OPT_CLI" cleanroom-audit --campaign-dir "$CAMPAIGN_DIR" --worktree <STAGED_WS>`
-   - Full tests ($C_{\text{unit}}$), repeated canonical benchmarks (`>= 2×`), all $I_{\text{func}}$, $I_{\text{UI}}$, and lossless $I_{\text{qual}}$ checks.
-   - `python3 "$OPT_CLI" victory-check --campaign-dir "$CAMPAIGN_DIR" --worktree <STAGED_WS> --min-reevals 2`
+2. **Independent Victory Auditor (`verify-iteration` + `victory-check`):** Spawn a fresh-context Victory Auditor (`Model: "inherit"`, zero shared worker history) to re-run from scratch on the staged workspace:
+   - `python3 "$OPT_CLI" verify-iteration --campaign-dir "$CAMPAIGN_DIR" --snapshot-hash <WIN_HASH> --worktree <STAGED_WS>` (mechanically re-runs `cleanroom-audit`, unit tests $C_{\text{unit}}$, $I_{\text{func}}$, $I_{\text{UI}}$, and lossless $I_{\text{qual}}$, refreshing the SHA-256 verification receipt).
+   - Repeated canonical benchmarks (`>= 2×`).
+   - `python3 "$OPT_CLI" victory-check --campaign-dir "$CAMPAIGN_DIR" --worktree <STAGED_WS> --min-reevals 2` (verifies ledger hash chain, allowlist diff, locked benchmark SHA-256 digests, AND the winning snapshot's SHA-256 verification receipt).
    - **Publish ONLY on `CONFIRM`.** On `REJECT`, repair within remaining budget or roll back cleanly to highest-LCB earlier passing snapshot (or untouched $x_0$).
-3. **Lock & Learn Closure:**
+3. **Lock & Learn Closure + Optional Standalone GitHub Benchmark Release:**
    - Add unit/regression tests locking every verified speedup and repaired regression.
    - Promote durable insights and dead-ends from `$CAMPAIGN_DIR/LESSONS.md` into project `AGENTS.md` (or recommend `/learn`).
-   - Report baseline vs. final median & 95% LCB gains, `win_docs.json` summary, verification evidence, and allowlisted `files_changed` / `.patch` path for human-signed commit.
+   - If `--publish-to-github-at-end` was requested, delegate to `opt-benchmark-architect` (`Model: "inherit"`) to assemble a sanitized standalone benchmark repo (`README.md`, `METHODOLOGY.md`, `CONTRIBUTING.md`, `LICENSE`, `0` secrets/local paths/large binaries) and pause for explicit user approval before creating or pushing any GitHub repository.
+   - Report concise bulleted baseline vs. final median & 95% LCB gains, `win_docs.json` summary, verification evidence, and allowlisted `files_changed` / `.patch` path for human-signed commit.
 
 ---
 
@@ -200,6 +209,7 @@ Pair `/optimizer` with **`/schedule`** (e.g., weekly Monday morning — strictly
 
 ## References (Load On Demand)
 
+- [references/benchmark-architect.md](./references/benchmark-architect.md) — User-Wait discovery, Loading-Screen Audit, anti-shortcut rules & GitHub-publishable benchmark packaging
 - [references/discovery-and-budgeting.md](./references/discovery-and-budgeting.md) — Phase 00-Pre/Bench/00A/00B gates & quota calibration
 - [references/regression-parity-and-repair.md](./references/regression-parity-and-repair.md) — Baseline manifest, 5-stage gate & repair loop
 - [references/duodiscover-rl-architecture.md](./references/duodiscover-rl-architecture.md) — Constrained RL reward, yardsticks, Eq. 1 fidelity, bandit & L1–L4 escalation

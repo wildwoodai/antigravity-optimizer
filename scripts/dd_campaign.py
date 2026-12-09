@@ -5,7 +5,7 @@ with Discovery Audit, Lossless Output-Quality Parity, Surrounding-Functionality
 & UI Parity, Ultra 5x/20x Quota Caps, and Autoresearch Strategy Escalation.
 
 Zero-dependency Python 3 CLI providing the quantitative infrastructure behind
-the standalone headless Antigravity `/optimizer` skill:
+Builder Suite `2. Optimizer` (Gemini 4 Neon exclusively):
   - Phase 00A/00B Mandatory Deep Codebase Survey & External Research Dossier
     (`record-research`): validates exhaustive codebase/scope mapping across all
     3 lenses plus multi-source external optimization research before any target
@@ -51,6 +51,7 @@ import os
 import posixpath
 import random
 import re
+import shlex
 import statistics
 import subprocess
 import sys
@@ -75,6 +76,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 #   Ultra 20x nominal ~ $1,400 API-eq/week (conservative range $1,200 - $1,680)
 
 REQUIRED_MODEL = "Gemini 4 Neon"
+UI_PLATFORMS = {"web", "macos", "windows", "ios"}
 NEON_PRICE_INPUT_PER_M = 3.00
 NEON_PRICE_CACHED_PER_M = 0.15
 NEON_PRICE_OUTPUT_PER_M = 15.00
@@ -349,6 +351,7 @@ def campaign_paths(campaign_dir: Path) -> Dict[str, Path]:
         "yardstick_evals": campaign_dir / "yardstick_evals.jsonl",
         "workers": campaign_dir / "workers.json",
         "snapshots": campaign_dir / "snapshots",
+        "verification_receipts": campaign_dir / "verification_receipts",
         "trajectories": campaign_dir / "trajectories",
         "memory_md": campaign_dir / "MEMORY.md",
         "lessons_md": campaign_dir / "LESSONS.md",
@@ -476,6 +479,199 @@ def verify_ledger_chain(entries: Sequence[Dict[str, Any]]) -> Tuple[bool, List[s
             errors.append(f"Entry {idx}: hash mismatch (tampered record)")
         prev = entry.get("entry_hash", "")
     return (len(errors) == 0), errors
+
+
+def _contract_gate_fingerprint(contract: Dict[str, Any]) -> str:
+    """Deterministic SHA-256 fingerprint over frozen verification gate commands & policy."""
+    payload = {
+        "allow_quality_degradation": bool(contract.get("allow_quality_degradation", False)),
+        "allowlist": list(contract.get("allowlist") or []),
+        "correctness_cmd": str(contract.get("correctness_cmd") or "").strip(),
+        "has_ui": bool(contract.get("has_ui", False)),
+        "integrity_mode": str(contract.get("integrity_mode") or "development").strip(),
+        "quality_check_cmd": str(contract.get("quality_check_cmd") or "").strip(),
+        "surrounding_check_cmd": str(contract.get("surrounding_check_cmd") or "").strip(),
+        "ui_check_cmd": str(contract.get("ui_check_cmd") or "").strip(),
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _compute_receipt_hash(receipt: Dict[str, Any]) -> str:
+    payload = {k: v for k, v in receipt.items() if k != "receipt_hash"}
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+_DISALLOWED_SHELL_META = ("&&", "||", ";", "|", "`", "$(", ">", "<", "\n", "\r")
+
+
+def _run_gate_command(cmd: str, cwd: Path, timeout_sec: int = 300) -> Dict[str, Any]:
+    """Execute a verification gate command safely (shell=False via shlex.split) inside a worktree."""
+    t0 = time.monotonic()
+    raw_cmd = str(cmd or "").strip()
+    if not raw_cmd:
+        return {
+            "executed": False,
+            "command": raw_cmd,
+            "exit_code": 2,
+            "passed": False,
+            "elapsed_sec": 0.0,
+            "stdout_tail": "",
+            "stderr_tail": "Empty verification gate command.",
+        }
+    try:
+        argv = shlex.split(raw_cmd, posix=(os.name != "nt"))
+    except ValueError as exc:
+        return {
+            "executed": False,
+            "command": raw_cmd,
+            "exit_code": 2,
+            "passed": False,
+            "elapsed_sec": 0.0,
+            "stdout_tail": "",
+            "stderr_tail": f"Invalid command quoting: {exc}",
+        }
+    if not argv:
+        return {
+            "executed": False,
+            "command": raw_cmd,
+            "exit_code": 2,
+            "passed": False,
+            "elapsed_sec": 0.0,
+            "stdout_tail": "",
+            "stderr_tail": "Empty verification gate command.",
+        }
+    # Fail closed on standalone shell control operators (no shell=True execution)
+    for tok in argv:
+        if tok in _DISALLOWED_SHELL_META:
+            return {
+                "executed": False,
+                "command": raw_cmd,
+                "exit_code": 2,
+                "passed": False,
+                "elapsed_sec": 0.0,
+                "stdout_tail": "",
+                "stderr_tail": f"Shell control operator '{tok}' is not permitted in verification commands; point to a single executable or script file.",
+            }
+    try:
+        proc = subprocess.run(
+            argv,
+            shell=False,
+            cwd=str(cwd),
+            capture_output=True,
+            text=True,
+            timeout=max(1, int(timeout_sec)),
+            check=False,
+        )
+        elapsed = round(time.monotonic() - t0, 3)
+        return {
+            "executed": True,
+            "command": raw_cmd,
+            "exit_code": int(proc.returncode),
+            "passed": proc.returncode == 0,
+            "elapsed_sec": elapsed,
+            "stdout_tail": (proc.stdout or "")[-1200:],
+            "stderr_tail": (proc.stderr or "")[-1200:],
+        }
+    except OSError as exc:
+        elapsed = round(time.monotonic() - t0, 3)
+        return {
+            "executed": True,
+            "command": raw_cmd,
+            "exit_code": 127,
+            "passed": False,
+            "elapsed_sec": elapsed,
+            "stdout_tail": "",
+            "stderr_tail": f"Failed to execute verification command: {exc}",
+        }
+    except subprocess.TimeoutExpired as exc:
+        elapsed = round(time.monotonic() - t0, 3)
+        return {
+            "executed": True,
+            "command": raw_cmd,
+            "exit_code": 124,
+            "passed": False,
+            "elapsed_sec": elapsed,
+            "stdout_tail": (exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or ""))[-1200:],
+            "stderr_tail": f"TIMEOUT after {timeout_sec}s",
+        }
+
+
+def verify_iteration_receipt(
+    receipts_dir: Path,
+    contract: Dict[str, Any],
+    snapshot_hash: str,
+    *,
+    require_pass: bool = True,
+    expected_receipt_hash: str = "",
+) -> Tuple[bool, List[str], Optional[Dict[str, Any]]]:
+    """
+    Validate tamper-evident per-iteration verification receipt proving Stage A
+    (cleanroom-audit), Stage B (correctness), Stage C (surrounding features),
+    Stage D (UI parity when has_ui=True), and Stage E (quality parity when configured)
+    actually executed against this exact snapshot and frozen contract.
+    """
+    errors: List[str] = []
+    if not snapshot_hash or not str(snapshot_hash).strip():
+        return False, ["ITERATION_VERIFICATION_RECEIPT_MISSING: Empty snapshot_hash."], None
+    rpath = receipts_dir / f"{snapshot_hash}.json"
+    receipt = load_json(rpath, default=None)
+    if not isinstance(receipt, dict):
+        return (
+            False,
+            [
+                f"ITERATION_VERIFICATION_RECEIPT_MISSING: No executed verification receipt found for snapshot "
+                f"'{snapshot_hash[:16]}' at {rpath.name}. Run `dd_campaign.py verify-iteration --campaign-dir <dir> "
+                f"--snapshot-hash {snapshot_hash} --worktree <worktree>` BEFORE logging a passing `record-eval`."
+            ],
+            None,
+        )
+
+    if str(receipt.get("snapshot_hash", "")) != str(snapshot_hash):
+        errors.append("ITERATION_VERIFICATION_RECEIPT_INVALID: Receipt snapshot_hash mismatch.")
+    computed = _compute_receipt_hash(receipt)
+    stored = str(receipt.get("receipt_hash") or "")
+    if not stored or stored != computed:
+        errors.append("ITERATION_VERIFICATION_RECEIPT_TAMPERED: Receipt SHA-256 hash mismatch.")
+    if expected_receipt_hash and stored != expected_receipt_hash:
+        errors.append("ITERATION_VERIFICATION_RECEIPT_MISMATCH: Ledger verification_receipt_hash does not match receipt on disk.")
+
+    expected_fp = _contract_gate_fingerprint(contract)
+    if str(receipt.get("contract_fingerprint") or "") != expected_fp:
+        errors.append(
+            "ITERATION_VERIFICATION_RECEIPT_STALE: Receipt contract_fingerprint does not match current frozen contract.json."
+        )
+
+    stages = receipt.get("stages") or {}
+    if not isinstance(stages, dict):
+        errors.append("ITERATION_VERIFICATION_RECEIPT_INVALID: Missing stages object in receipt.")
+        return False, errors, receipt
+
+    def _check_stage(stage_key: str, label: str, required: bool) -> None:
+        if not required:
+            return
+        st = stages.get(stage_key)
+        if not isinstance(st, dict) or not st.get("executed"):
+            errors.append(f"ITERATION_VERIFICATION_STAGE_NOT_EXECUTED: {label} was not executed in verify-iteration.")
+        elif require_pass and not st.get("passed"):
+            errors.append(f"ITERATION_VERIFICATION_STAGE_FAILED: {label} FAILED during verify-iteration (exit_code={st.get('exit_code')}).")
+
+    has_ui = bool(contract.get("has_ui", False))
+    require_lossless = not bool(contract.get("allow_quality_degradation", False))
+    _check_stage("cleanroom_audit", "Stage A (cleanroom-audit)", True)
+    _check_stage("correctness", "Stage B (correctness_cmd)", bool(str(contract.get("correctness_cmd") or "").strip()))
+    _check_stage("surrounding_features", "Stage C (surrounding_check_cmd)", True)
+    _check_stage("ui_parity", "Stage D (ui_check_cmd)", has_ui)
+    _check_stage(
+        "quality_parity",
+        "Stage E (quality_check_cmd)",
+        bool(require_lossless and str(contract.get("quality_check_cmd") or "").strip()),
+    )
+    if require_pass and not receipt.get("overall_pass"):
+        errors.append("ITERATION_VERIFICATION_RECEIPT_FAILED: verify-iteration overall_pass is False.")
+
+    return (len(errors) == 0), errors, receipt
 
 
 def _canonical_rel_path(raw: str) -> str:
@@ -1614,6 +1810,7 @@ def select_best_lcb(
             "ui_parity_ok": e.get("ui_parity_ok"),
             "quality_parity_ok": e.get("quality_parity_ok"),
             "audit_passed": e.get("audit_passed"),
+            "verification_receipt_hash": e.get("verification_receipt_hash", ""),
             "notes": e.get("notes", ""),
             "last_seq": e.get("seq"),
         }
@@ -2396,6 +2593,7 @@ def evaluate_victory_gate(
     min_reevals: int = 2,
     confidence: float = 0.95,
     custom_benchmark_integrity: Optional[Tuple[bool, List[str]]] = None,
+    receipts_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """
     Independent final release gate executed by the Victory Auditor before ANY
@@ -2444,6 +2642,8 @@ def evaluate_victory_gate(
     )
     best = selection["best"]
     baseline_snap = baseline_manifest.get("baseline_snapshot_hash") if baseline_manifest else None
+    receipt_ok = True
+    receipt_errors: List[str] = []
 
     if best is None:
         reasons.append(
@@ -2465,6 +2665,16 @@ def evaluate_victory_gate(
                 f"Winning candidate {best['snapshot_hash'][:12]} lacks explicit quality_parity_ok=True "
                 "(lossless output quality is mandatory unless user explicitly approved degradation)."
             )
+        if receipts_dir is not None and best["snapshot_hash"] != baseline_snap:
+            receipt_ok, receipt_errors, _ = verify_iteration_receipt(
+                receipts_dir,
+                contract,
+                best["snapshot_hash"],
+                require_pass=True,
+                expected_receipt_hash=str(best.get("verification_receipt_hash") or ""),
+            )
+            if not receipt_ok:
+                reasons.extend(receipt_errors)
 
     verdict = "CONFIRM" if not reasons else "REJECT"
     return {
@@ -2479,6 +2689,8 @@ def evaluate_victory_gate(
         "quality_disqualified_count": len(selection["quality_disqualified_snapshots"]),
         "custom_benchmark_integrity_valid": bench_ok,
         "custom_benchmark_errors": bench_errors,
+        "iteration_receipt_valid": receipt_ok,
+        "iteration_receipt_errors": receipt_errors,
         "rejection_reasons": reasons,
         "warnings": warnings,
         "fallback_policy": (
@@ -2780,6 +2992,39 @@ def cmd_record_benchmark_plan(args: argparse.Namespace) -> int:
         errors.append(f"Invalid --custom-files: {exc}")
         custom_files = []
 
+    external_repos = prev.get("external_repos", [])
+    if getattr(args, "external_repos", ""):
+        try:
+            raw_ext = _load_json_arg(args.external_repos)
+            if isinstance(raw_ext, list):
+                external_repos = raw_ext
+            else:
+                errors.append("--external-repos must be a JSON array (or CSV of URLs).")
+        except Exception:
+            external_repos = [{"url": u, "enabled": True} for u in _parse_list_arg(args.external_repos)]
+
+    recommended_package = prev.get("recommended_package")
+    if getattr(args, "recommended_package", ""):
+        try:
+            raw_pkg = _load_json_arg(args.recommended_package)
+            if isinstance(raw_pkg, dict):
+                recommended_package = raw_pkg
+            else:
+                errors.append("--recommended-package must be a JSON object.")
+        except Exception as exc:
+            errors.append(f"Invalid JSON for --recommended-package: {exc}")
+
+    user_wait_moments = prev.get("user_wait_moments", [])
+    if getattr(args, "user_wait_moments", ""):
+        try:
+            raw_waits = _load_json_arg(args.user_wait_moments)
+            if isinstance(raw_waits, list):
+                user_wait_moments = raw_waits
+            else:
+                errors.append("--user-wait-moments must be a JSON array.")
+        except Exception as exc:
+            errors.append(f"Invalid JSON for --user-wait-moments: {exc}")
+
     if errors:
         print(json.dumps({"valid": False, "errors": errors}, indent=2), file=sys.stderr)
         return 2
@@ -2790,10 +3035,20 @@ def cmd_record_benchmark_plan(args: argparse.Namespace) -> int:
         base_prev.pop("locked_files", None)
         base_prev.pop("locked_at", None)
         base_prev["unlocked_at"] = now
+    use_rec_arg = getattr(args, "use_recommended_package", None)
+    inc_custom_arg = getattr(args, "include_custom", None)
+    pub_gh_arg = getattr(args, "publish_to_github_at_end", None)
     record: Dict[str, Any] = {
         **base_prev,
         "mode": mode,
         "detected_benchmarks": detected,
+        "recommended_package": recommended_package,
+        "use_recommended_package": bool(use_rec_arg) if use_rec_arg is not None else bool(prev.get("use_recommended_package", mode != "existing")),
+        "include_custom": bool(inc_custom_arg) if inc_custom_arg is not None else bool(prev.get("include_custom", False)),
+        "external_repos": external_repos,
+        "user_wait_moments": user_wait_moments,
+        "publish_to_github_at_end": bool(pub_gh_arg) if pub_gh_arg is not None else bool(prev.get("publish_to_github_at_end", True)),
+        "github_publish_repo_name": str(getattr(args, "github_publish_repo_name", "") or prev.get("github_publish_repo_name") or "").strip(),
         "selected_existing": selected_existing,
         "custom_name": str(getattr(args, "custom_name", "") or prev.get("custom_name") or "").strip(),
         "custom_workflow": str(getattr(args, "custom_workflow", "") or prev.get("custom_workflow") or "").strip(),
@@ -3066,6 +3321,31 @@ def cmd_record_criteria(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_campaign_repo_root(cdir: Path, explicit_repo_root: str = "") -> str:
+    """Resolve owning repository root from explicit flag or sibling campaign metadata files."""
+    if explicit_repo_root and str(explicit_repo_root).strip():
+        try:
+            return str(Path(str(explicit_repo_root).strip()).expanduser().resolve())
+        except Exception:
+            return str(explicit_repo_root).strip()
+    for fname in (
+        "custom_benchmark.json",
+        "contract.json",
+        "campaign_meta.json",
+        "research_dossier.json",
+        "discovery_catalog.json",
+    ):
+        data = load_json(cdir / fname, default=None)
+        if isinstance(data, dict):
+            cand = str(data.get("repo_root") or data.get("project_path") or "").strip()
+            if cand:
+                try:
+                    return str(Path(cand).expanduser().resolve())
+                except Exception:
+                    return cand
+    return ""
+
+
 def cmd_record_research(args: argparse.Namespace) -> int:
     cdir = Path(args.campaign_dir).resolve()
     paths = campaign_paths(cdir)
@@ -3087,6 +3367,9 @@ def cmd_record_research(args: argparse.Namespace) -> int:
         return 2
 
     dossier["platform"] = args.platform
+    repo_root = _resolve_campaign_repo_root(cdir, getattr(args, "repo_root", ""))
+    if repo_root:
+        dossier["repo_root"] = repo_root
     dossier["notes"] = args.notes or ""
     save_json(paths["research_dossier"], dossier)
     print(json.dumps(dossier, indent=2))
@@ -3225,6 +3508,7 @@ def cmd_record_discovery(args: argparse.Namespace) -> int:
         }
 
     all_est = estimate_neon_budget(total_hours, fleet_size=fleet_size, cache_hit_rate=args.cache_hit_rate)
+    repo_root = _resolve_campaign_repo_root(cdir, getattr(args, "repo_root", ""))
     catalog = {
         "captured_at": utc_now(),
         "platform": args.platform,
@@ -3241,6 +3525,8 @@ def cmd_record_discovery(args: argparse.Namespace) -> int:
         "optimize_everything_estimate": all_est,
         "notes": args.notes or "",
     }
+    if repo_root:
+        catalog["repo_root"] = repo_root
     save_json(paths["discovery"], catalog)
     print(json.dumps(catalog, indent=2))
     return 0
@@ -3269,6 +3555,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     ensure_git_info_exclude(cdir)
     paths["baseline_artifacts"].mkdir(parents=True, exist_ok=True)
     paths["snapshots"].mkdir(parents=True, exist_ok=True)
+    paths["verification_receipts"].mkdir(parents=True, exist_ok=True)
     paths["trajectories"].mkdir(parents=True, exist_ok=True)
 
     # Anti-gaming guard: reject any --allowlist pattern matching hash-locked custom benchmark files
@@ -3297,6 +3584,35 @@ def cmd_init(args: argparse.Namespace) -> int:
             )
             return 2
 
+    if getattr(args, "has_ui", False) and getattr(args, "no_ui", False):
+        print("ERROR: Cannot pass both --has-ui and --no-ui.", file=sys.stderr)
+        return 2
+
+    # Safeguard 1: Auto-enable UI parity checks on all GUI platforms (web, macos, windows, ios) unless --no-ui is explicit!
+    has_ui = (
+        True
+        if getattr(args, "has_ui", False)
+        else (False if getattr(args, "no_ui", False) else (args.platform in UI_PLATFORMS))
+    )
+
+    # Safeguard 2: Mechanically require executable surrounding-feature & UI parity check commands at init!
+    surrounding_cmd = str(args.surrounding_check_cmd or "").strip()
+    ui_cmd = str(args.ui_check_cmd or "").strip()
+    init_errors: List[str] = []
+    if not surrounding_cmd:
+        init_errors.append(
+            "MISSING_SURROUNDING_CHECK_CMD: --surrounding-check-cmd is required so every optimization iteration "
+            "mechanically verifies existing features are not broken."
+        )
+    if has_ui and not ui_cmd:
+        init_errors.append(
+            f"MISSING_UI_CHECK_CMD: UI parity is enforced (has_ui=True for platform='{args.platform}'); "
+            "--ui-check-cmd is required (or pass --no-ui ONLY if this project truly has no UI)."
+        )
+    if init_errors:
+        print(json.dumps({"valid": False, "errors": init_errors}, indent=2), file=sys.stderr)
+        return 2
+
     caps = {
         "max_hours": args.max_hours,
         "max_true_evals": args.max_true_evals,
@@ -3316,11 +3632,11 @@ def cmd_init(args: argparse.Namespace) -> int:
         "direction": args.direction,
         "scale_mode": args.scale_mode,
         "true_eval_cmd": args.true_eval_cmd,
-        "correctness_cmd": args.correctness_cmd or "",
-        "surrounding_check_cmd": args.surrounding_check_cmd or "",
-        "ui_check_cmd": args.ui_check_cmd or "",
-        "quality_check_cmd": args.quality_check_cmd or "",
-        "has_ui": bool(args.has_ui),
+        "correctness_cmd": str(args.correctness_cmd or "").strip(),
+        "surrounding_check_cmd": surrounding_cmd,
+        "ui_check_cmd": ui_cmd,
+        "quality_check_cmd": str(args.quality_check_cmd or "").strip(),
+        "has_ui": has_ui,
         "allow_quality_degradation": bool(args.allow_quality_degradation),
         "allowlist": args.allowlist,
         "integrity_mode": args.integrity_mode,
@@ -3363,13 +3679,26 @@ def cmd_record_baseline(args: argparse.Namespace) -> int:
     ui_checks = json.loads(args.ui_checks) if args.ui_checks else []
     quality_checks = json.loads(args.quality_checks) if args.quality_checks else []
 
+    base_errors: List[str] = []
+    if not surrounding:
+        base_errors.append(
+            "MISSING_SURROUNDING_FEATURES_BASELINE: You must supply at least one verified surrounding feature check via --surrounding-features."
+        )
     if contract.get("has_ui") and not ui_checks:
-        print("ERROR: Contract has has_ui=true; you must supply at least one UI check via --ui-checks.", file=sys.stderr)
-        return 1
+        base_errors.append(
+            "MISSING_UI_CHECKS_BASELINE: Contract has has_ui=true; you must supply at least one verified UI check via --ui-checks."
+        )
+    if not contract.get("allow_quality_degradation", False) and not quality_checks:
+        base_errors.append(
+            "MISSING_QUALITY_CHECKS_BASELINE: Lossless output quality is enforced; you must supply at least one verified quality check via --quality-checks."
+        )
+    if base_errors:
+        print(json.dumps({"valid": False, "errors": base_errors}, indent=2), file=sys.stderr)
+        return 2
 
-    all_surr_ok = all(bool(item.get("verified_on_baseline", False)) for item in surrounding) if surrounding else True
+    all_surr_ok = all(bool(item.get("verified_on_baseline", False)) for item in surrounding)
     all_ui_ok = all(bool(item.get("verified_on_baseline", False)) for item in ui_checks) if ui_checks else (not contract.get("has_ui"))
-    all_qual_ok = all(bool(item.get("verified_on_baseline", False)) for item in quality_checks) if quality_checks else True
+    all_qual_ok = all(bool(item.get("verified_on_baseline", False)) for item in quality_checks) if quality_checks else bool(contract.get("allow_quality_degradation", False))
 
     manifest = {
         "captured_at": utc_now(),
@@ -3433,6 +3762,22 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
 def cmd_register_yardstick(args: argparse.Namespace) -> int:
     cdir = Path(args.campaign_dir).resolve()
     paths = campaign_paths(cdir)
+    contract = load_json(paths["contract"], default={}) or {}
+    require_lossless = not bool(contract.get("allow_quality_degradation", False))
+    y_errors: List[str] = []
+    if not args.includes_regression_smoke:
+        y_errors.append(
+            "YARDSTICK_REGRESSION_SMOKE_REQUIRED: Every inner-loop worker yardstick MUST include a fast local "
+            "feature/UI regression smoke check (--includes-regression-smoke) so broken behavior is caught immediately."
+        )
+    if require_lossless and not args.includes_quality_guard:
+        y_errors.append(
+            "YARDSTICK_QUALITY_GUARD_REQUIRED: Lossless quality is enforced; every worker yardstick MUST include "
+            "a local quality parity guard (--includes-quality-guard)."
+        )
+    if y_errors:
+        print(json.dumps({"valid": False, "errors": y_errors}, indent=2), file=sys.stderr)
+        return 2
     yardsticks = load_json(paths["yardsticks"], default={})
     speedup_r = (args.true_eval_sec / args.yardstick_sec) if args.yardstick_sec > 0 else 1.0
     w_t = float(args.w_t)
@@ -3591,6 +3936,31 @@ def cmd_record_eval(args: argparse.Namespace) -> int:
     quality_ok_for_gate = quality_parity_ok if require_lossless else True
     overall_correct = bool(unit_ok and func_parity_ok and (ui_parity_ok is not False) and quality_ok_for_gate and audit_ok)
 
+    # Safeguard 3: Mechanically enforce executed per-iteration verification receipt on every non-baseline passing eval!
+    receipt_hash_used = ""
+    if args.target_id != "baseline":
+        rcpt_ok, rcpt_errs, rcpt = verify_iteration_receipt(
+            paths["verification_receipts"],
+            contract,
+            args.snapshot_hash,
+            require_pass=overall_correct,
+        )
+        if overall_correct and not rcpt_ok:
+            print(
+                json.dumps(
+                    {
+                        "valid": False,
+                        "gate": "PER_ITERATION_VERIFICATION_REQUIRED",
+                        "errors": rcpt_errs,
+                    },
+                    indent=2,
+                ),
+                file=sys.stderr,
+            )
+            return 2
+        if isinstance(rcpt, dict) and rcpt.get("receipt_hash"):
+            receipt_hash_used = str(rcpt["receipt_hash"])
+
     regression_status = "NONE"
     if unit_ok and audit_ok and require_lossless and not quality_parity_ok:
         regression_status = "QUALITY_DEGRADATION_REJECTED"
@@ -3621,6 +3991,7 @@ def cmd_record_eval(args: argparse.Namespace) -> int:
         "ui_failures": ui_failures,
         "quality_failures": quality_failures,
         "audit_passed": audit_ok,
+        "verification_receipt_hash": receipt_hash_used,
         "correctness_ok": overall_correct,
         "regression_status": regression_status,
         "true_score": internal_score if overall_correct else None,
@@ -3922,6 +4293,175 @@ def cmd_cleanroom_audit(args: argparse.Namespace) -> int:
     return 0 if overall_pass else 2
 
 
+def cmd_verify_iteration(args: argparse.Namespace) -> int:
+    """
+    Mechanically execute all per-iteration verification gates on a candidate worktree:
+      - Snapshot allowlist hash integrity check
+      - Stage A: cleanroom-audit (ledger chain, allowlist bounds, anti-gaming, locked benchmark SHA-256)
+      - Stage B: correctness_cmd (unit/correctness tests, if configured)
+      - Stage C: surrounding_check_cmd (existing features/routes/APIs, mandatory)
+      - Stage D: ui_check_cmd (UI visual/interactive/console parity, mandatory when has_ui=True)
+      - Stage E: quality_check_cmd (lossless output quality parity, when configured)
+    Persists a tamper-evident SHA-256 receipt under verification_receipts/<snapshot_hash>.json.
+    """
+    cdir = Path(args.campaign_dir).resolve()
+    paths = campaign_paths(cdir)
+    contract = load_json(paths["contract"])
+    if not contract:
+        print(f"ERROR: No contract.json at {cdir}", file=sys.stderr)
+        return 1
+
+    worktree = Path(args.worktree).resolve()
+    if not worktree.is_dir():
+        print(f"ERROR: Worktree directory does not exist: {worktree}", file=sys.stderr)
+        return 2
+
+    actual_snap, _ = hash_allowlisted_files(worktree, contract["allowlist"])
+    if actual_snap != args.snapshot_hash:
+        print(
+            json.dumps(
+                {
+                    "valid": False,
+                    "gate": "SNAPSHOT_HASH_MISMATCH",
+                    "errors": [
+                        f"SNAPSHOT_HASH_MISMATCH: Worktree allowlisted files hash to '{actual_snap}' "
+                        f"but --snapshot-hash was '{args.snapshot_hash}'. Re-run `dd_campaign.py snapshot` "
+                        "after your latest edit before calling `verify-iteration`."
+                    ],
+                },
+                indent=2,
+            ),
+            file=sys.stderr,
+        )
+        return 2
+
+    # Stage A: Clean-room audit (ledger chain + diff anti-gaming + locked benchmark integrity)
+    ledger = read_jsonl(paths["ledger"])
+    chain_ok, chain_errors = verify_ledger_chain(ledger)
+    diff_text = ""
+    if args.diff_file:
+        diff_text = Path(args.diff_file).read_text(encoding="utf-8", errors="replace")
+    else:
+        snap_patch = paths["snapshots"] / args.snapshot_hash / "allowlist.patch"
+        if (worktree / ".git").exists():
+            res = subprocess.run(
+                ["git", "-C", str(worktree), "diff", "HEAD"],
+                capture_output=True, text=True, check=False,
+            )
+            diff_text = res.stdout
+        elif snap_patch.exists():
+            diff_text = snap_patch.read_text(encoding="utf-8", errors="replace")
+
+    diff_audit = audit_diff_text(
+        diff_text,
+        allowlist=contract["allowlist"],
+        integrity_mode=args.integrity_mode or contract.get("integrity_mode", "development"),
+        allow_quality_degradation=bool(contract.get("allow_quality_degradation", False)),
+    )
+    custom_bench = load_json(paths["custom_benchmark"])
+    bench_worktree = _resolve_benchmark_worktree(str(worktree), primary=custom_bench, secondary=contract)
+    bench_ok, bench_errors = _verify_locked_benchmark_integrity(
+        custom_bench,
+        diff_audit.get("modified_files", []),
+        worktree=bench_worktree,
+    )
+    stage_a_pass = bool(chain_ok and diff_audit["passed"] and bench_ok)
+    stages: Dict[str, Any] = {
+        "cleanroom_audit": {
+            "executed": True,
+            "passed": stage_a_pass,
+            "exit_code": 0 if stage_a_pass else 2,
+            "ledger_chain_valid": chain_ok,
+            "ledger_errors": chain_errors,
+            "custom_benchmark_integrity_valid": bench_ok,
+            "custom_benchmark_errors": bench_errors,
+            "disallowed_files": diff_audit.get("disallowed_files", []),
+            "findings_count": len(diff_audit.get("findings", [])),
+        }
+    }
+
+    timeout_sec = int(args.timeout)
+    corr_cmd = str(contract.get("correctness_cmd") or "").strip()
+    surr_cmd = str(contract.get("surrounding_check_cmd") or "").strip()
+    ui_cmd = str(contract.get("ui_check_cmd") or "").strip()
+    qual_cmd = str(contract.get("quality_check_cmd") or "").strip()
+    has_ui = bool(contract.get("has_ui", False))
+    require_lossless = not bool(contract.get("allow_quality_degradation", False))
+
+    if corr_cmd:
+        stages["correctness"] = _run_gate_command(corr_cmd, worktree, timeout_sec=timeout_sec)
+    else:
+        stages["correctness"] = {"executed": False, "passed": True, "skipped_reason": "No correctness_cmd configured"}
+
+    if surr_cmd:
+        stages["surrounding_features"] = _run_gate_command(surr_cmd, worktree, timeout_sec=timeout_sec)
+    else:
+        stages["surrounding_features"] = {
+            "executed": False,
+            "passed": False,
+            "exit_code": 2,
+            "stderr_tail": "MISSING_SURROUNDING_CHECK_CMD",
+        }
+
+    if has_ui:
+        if ui_cmd:
+            stages["ui_parity"] = _run_gate_command(ui_cmd, worktree, timeout_sec=timeout_sec)
+        else:
+            stages["ui_parity"] = {
+                "executed": False,
+                "passed": False,
+                "exit_code": 2,
+                "stderr_tail": "MISSING_UI_CHECK_CMD",
+            }
+    else:
+        stages["ui_parity"] = {"executed": False, "passed": True, "skipped_reason": "has_ui=False"}
+
+    if qual_cmd:
+        stages["quality_parity"] = _run_gate_command(qual_cmd, worktree, timeout_sec=timeout_sec)
+    else:
+        stages["quality_parity"] = {
+            "executed": False,
+            "passed": True,
+            "skipped_reason": "No separate quality_check_cmd configured (verified inside true_eval_cmd)",
+        }
+
+    overall_pass = bool(
+        stages["cleanroom_audit"]["passed"]
+        and stages["correctness"]["passed"]
+        and stages["surrounding_features"]["executed"]
+        and stages["surrounding_features"]["passed"]
+        and (not has_ui or (stages["ui_parity"]["executed"] and stages["ui_parity"]["passed"]))
+        and (not (require_lossless and qual_cmd) or (stages["quality_parity"]["executed"] and stages["quality_parity"]["passed"]))
+    )
+
+    receipt: Dict[str, Any] = {
+        "verified_at": utc_now(),
+        "snapshot_hash": args.snapshot_hash,
+        "worktree": str(worktree),
+        "contract_fingerprint": _contract_gate_fingerprint(contract),
+        "has_ui": has_ui,
+        "require_lossless_quality": require_lossless,
+        "stages": stages,
+        "overall_pass": overall_pass,
+        "recommended_record_eval_flags": [
+            "--func-verified" if stages["surrounding_features"]["passed"] else "--func-failed",
+            *(
+                ["--ui-verified" if stages["ui_parity"]["passed"] else "--ui-failed"]
+                if has_ui
+                else []
+            ),
+            "--quality-verified" if stages["quality_parity"]["passed"] else "--quality-failed",
+            *([] if stages["cleanroom_audit"]["passed"] else ["--audit-failed"]),
+            *([] if stages["correctness"]["passed"] else ["--failed"]),
+        ],
+    }
+    receipt["receipt_hash"] = _compute_receipt_hash(receipt)
+    paths["verification_receipts"].mkdir(parents=True, exist_ok=True)
+    save_json(paths["verification_receipts"] / f"{args.snapshot_hash}.json", receipt)
+    print(json.dumps(receipt, indent=2))
+    return 0 if overall_pass else 2
+
+
 def cmd_victory_check(args: argparse.Namespace) -> int:
     cdir = Path(args.campaign_dir).resolve()
     paths = campaign_paths(cdir)
@@ -3963,6 +4503,7 @@ def cmd_victory_check(args: argparse.Namespace) -> int:
         min_reevals=args.min_reevals,
         confidence=args.confidence,
         custom_benchmark_integrity=(bench_ok, bench_errors),
+        receipts_dir=paths["verification_receipts"],
     )
     print(json.dumps(report, indent=2))
     return 0 if report["safe_to_publish"] else 2
@@ -4136,6 +4677,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--campaign-dir", required=True)
     sp.add_argument("--mode", choices=list(VALID_BENCHMARK_MODES), default="existing")
     sp.add_argument("--detected-benchmarks", default="", help="JSON array (or @file) of detected existing benchmarks")
+    sp.add_argument("--recommended-package", default="", help="JSON object (or @file) describing the cohesive unified benchmark package concept")
+    sp.add_argument("--use-recommended-package", action="store_true", default=None, help="Include the Recommended Unified Benchmark Package")
+    sp.add_argument("--include-custom", action="store_true", default=None, help="Include a plain-English custom benchmark")
+    sp.add_argument("--external-repos", default="", help="JSON array (or @file or CSV of URLs) of external GitHub benchmark repositories")
+    sp.add_argument("--user-wait-moments", default="", help="JSON array (or @file) of user-wait moments and their end-to-end vs engine-diagnostic boundary")
+    sp.add_argument("--publish-to-github-at-end", action="store_true", default=None, help="Offer to publish the standalone benchmark package to GitHub at conclusion")
+    sp.add_argument("--github-publish-repo-name", default="", help="Proposed standalone GitHub repo name for post-optimization publishing")
     sp.add_argument("--selected-existing", default="", help="CSV or JSON array of selected existing benchmark commands/paths")
     sp.add_argument("--custom-name", default="")
     sp.add_argument("--custom-workflow", default="", help="Plain-English description of what the custom benchmark measures")
@@ -4187,6 +4735,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp.add_argument("--campaign-dir", required=True)
     sp.add_argument("--platform", choices=["core", "macos", "windows", "ios", "web", "backend", "linux"], default="core")
+    sp.add_argument("--repo-root", default="", help="Optional path to the owning repository root (auto-inherited from campaign metadata when omitted).")
     sp.add_argument("--scope", choices=["entire-app", "task-area"], default="entire-app")
     sp.add_argument(
         "--codebase-survey",
@@ -4210,6 +4759,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("record-discovery", help="Validate & save Phase 00C benchmarkable optimization menu (machine-gated on record-research) + tiered Option A/B/C Ultra 5x/20x cost estimates")
     sp.add_argument("--campaign-dir", required=True)
     sp.add_argument("--platform", choices=["core", "macos", "windows", "ios", "web", "backend", "linux"], default="core")
+    sp.add_argument("--repo-root", default="", help="Optional path to the owning repository root (auto-inherited from campaign metadata when omitted).")
     sp.add_argument(
         "--items",
         required=True,
@@ -4252,10 +4802,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="'ratio' for positive speedups/throughput/SOL (log-residuals); 'additive' for signed RL returns")
     sp.add_argument("--true-eval-cmd", required=True)
     sp.add_argument("--correctness-cmd", default="")
-    sp.add_argument("--surrounding-check-cmd", default="", help="Command checking surrounding features/routes/APIs")
-    sp.add_argument("--ui-check-cmd", default="", help="Command or E2E/visual check verifying UI parity")
+    sp.add_argument("--surrounding-check-cmd", default="", help="REQUIRED command checking surrounding features/routes/APIs on every iteration")
+    sp.add_argument("--ui-check-cmd", default="", help="REQUIRED when has_ui=True (default on web/macos/windows/ios): E2E/visual check verifying UI parity")
     sp.add_argument("--quality-check-cmd", default="", help="Command verifying lossless output quality parity")
-    sp.add_argument("--has-ui", action="store_true", help="Enforce mandatory UI baseline capture & UI parity checks")
+    sp.add_argument("--has-ui", action="store_true", help="Enforce mandatory UI baseline capture & UI parity checks (auto-enabled on web/macos/windows/ios)")
+    sp.add_argument("--no-ui", action="store_true", help="Explicitly opt out of UI parity checks ONLY for headless/CLI apps on GUI platforms")
     sp.add_argument("--allow-quality-degradation", action="store_true",
                     help="ONLY set if user explicitly approved controlled output-quality degradation (default: False / strictly lossless)")
     sp.add_argument("--allowlist", nargs="+", required=True, help="Allowlisted mutable file paths or globs")
@@ -4387,6 +4938,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--integrity-mode", choices=["development", "demo", "benchmark"], default=None)
     sp.set_defaults(func=cmd_cleanroom_audit)
 
+    # verify-iteration (mechanically runs Stage A-E gates and writes tamper-evident verification receipt)
+    sp = sub.add_parser(
+        "verify-iteration",
+        help="Mechanically execute Stage A (cleanroom-audit), Stage B (correctness), Stage C (surrounding features), Stage D (UI parity), and Stage E (quality parity) on a candidate worktree and write a SHA-256 verification receipt required by record-eval & victory-check",
+    )
+    sp.add_argument("--campaign-dir", required=True)
+    sp.add_argument("--snapshot-hash", required=True)
+    sp.add_argument("--worktree", required=True)
+    sp.add_argument("--diff-file", default="")
+    sp.add_argument("--timeout", type=int, default=300, help="Per-gate command timeout in seconds (default 300)")
+    sp.add_argument("--integrity-mode", choices=["development", "demo", "benchmark"], default=None)
+    sp.set_defaults(func=cmd_verify_iteration)
+
     # victory-check
     sp = sub.add_parser("victory-check", help="Run independent Victory Auditor lossless zero-regression release gate")
     sp.add_argument("--campaign-dir", required=True)
@@ -4396,10 +4960,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--confidence", type=float, default=0.95)
     sp.set_defaults(func=cmd_victory_check)
 
-    # baseline-progress (live Stage 2 baseline benchmark progress tracking)
+    # baseline-progress (live Stage 2 running indicator in Visual Project Manager)
     sp = sub.add_parser(
         "baseline-progress",
-        help="Update live Stage 2 baseline benchmark progress in baseline_progress.json (starting|running|completed|idle)",
+        help="Update live Stage 2 baseline benchmark progress shown in the Visual Project Manager (starting|running|completed|idle)",
     )
     sp.add_argument("--campaign-dir", required=True)
     sp.add_argument("--status", choices=["starting", "running", "completed", "idle"], required=True)
@@ -4459,7 +5023,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_select_goal)
 
     # document-win
-    sp = sub.add_parser("document-win", help="Attach concise documentation for a confirmed lossless optimization win (saved to win_docs.json)")
+    sp = sub.add_parser("document-win", help="Attach short documentation for a confirmed lossless optimization win (shown in visual Project Manager)")
     sp.add_argument("--campaign-dir", required=True)
     sp.add_argument("--snapshot-hash", required=True)
     sp.add_argument("--target-id", required=True)
@@ -4489,13 +5053,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp.set_defaults(func=cmd_schema)
 
-    # wait-for-selection (selection-file watcher for scripted / external triggers)
+    # wait-for-selection (reactive browser-to-agent wakeup watcher)
     sp = sub.add_parser(
         "wait-for-selection",
-        help="Block until Stage 1 scope, Phase 0.5 goal, or Stage 3 launch plan JSON is written to the campaign directory",
+        help="Block until user submits Stage 1 scope, Phase 0.5 goal, or Stage 3 launch plan in Visual Project Manager",
     )
     sp.add_argument("--campaign-dir", required=True)
-    sp.add_argument("--kind", choices=["scope", "goal", "plan"], required=True, help="Which selection file to wait for (scope|goal|plan)")
+    sp.add_argument("--kind", choices=["scope", "goal", "plan"], required=True, help="Which browser action to wait for")
     sp.add_argument("--after-mtime", type=float, default=0.0, help="Only trigger when target file mtime exceeds this epoch timestamp")
     sp.add_argument("--poll-ms", type=int, default=500, help="Polling interval in milliseconds (default: 500)")
     sp.add_argument("--timeout-sec", type=float, default=0.0, help="Optional timeout in seconds (0 = wait indefinitely)")
@@ -4520,12 +5084,16 @@ CLI_JSON_SCHEMAS: Dict[str, Any] = {
     },
     "record-benchmark-plan": {
         "cli_example": (
-            'dd_campaign.py record-benchmark-plan --campaign-dir <DIR> --mode build-custom '
-            '--custom-name "Order Search p95 Harness" --custom-workflow "Filter & sort 100k order rows" '
+            'dd_campaign.py record-benchmark-plan --campaign-dir <DIR> --mode both '
+            '--use-recommended-package --external-repos "https://github.com/org/benchmark-suite" '
+            '--custom-name "Unified App Benchmark Suite" --custom-workflow "Measure startup, core speed, and lossless output parity" '
             '--custom-metric "p95 latency" --custom-unit "ms" --custom-direction minimize '
-            '--save-location repo-benchmarks --status designing --confirmed'
+            '--save-location repo-benchmarks --publish-to-github-at-end --status designing --confirmed'
         ),
         "--mode": "existing | build-custom | both",
+        "--use-recommended-package": "Include the auto-designed cohesive unified benchmark package",
+        "--external-repos": "JSON array (or CSV of https:// GitHub URLs) of external benchmark repositories",
+        "--publish-to-github-at-end": "Offer to publish the standalone benchmark package to GitHub when optimization finishes",
         "--save-location": "repo-benchmarks | campaign-only",
         "--status": "idle | draft | designing | ready-for-approval | ready | confirmed (use lock-benchmark to set locked)",
         "--force-unlock": "Optional boolean flag required to overwrite/unlock an already locked custom benchmark",
@@ -4686,9 +5254,9 @@ CLI_JSON_SCHEMAS: Dict[str, Any] = {
         "--tradeoff-summary": "Optional campaign-level trade-off summary across selected criteria (performance, efficiency, cost).",
     },
     "record-baseline": {
-        "--features": [{"id": "feat_export", "description": "Lossless frame export", "check_cmd": "ctest -R export"}],
-        "--ui-views": [{"id": "main_window", "viewport": "1280x800", "screenshot": "baseline_artifacts/main.png"}],
-        "--quality-checks": [{"id": "bit_exact_decode", "metric": "MAD", "baseline_value": 0.0, "tolerance": 0.0}],
+        "--surrounding-features": [{"id": "feat_export", "name": "Lossless frame export", "check_cmd": "ctest -R export", "verified_on_baseline": True}],
+        "--ui-checks": [{"id": "main_window", "view": "Main Window", "viewport": "1280x800", "baseline_screenshot": "baseline_artifacts/main.png", "verified_on_baseline": True}],
+        "--quality-checks": [{"id": "bit_exact_decode", "output_artifact": "frames_sha256", "metric_or_hash": "MAD=0.0", "tolerance": "exact", "verified_on_baseline": True}],
     },
     "document-win": {
         "cli_example": (

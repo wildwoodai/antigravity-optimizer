@@ -69,16 +69,23 @@ Let's summarize the **8 Absolute Guarantees**:
 7. **Zero Regressions + Keep-Gains-Fix-Regressions ($I_{\text{func}} \land I_{\text{UI}}$):** Every candidate passes a 5-stage Clean-Room Gate. High-gain lossless candidates that break a surrounding feature or UI view are NEVER promoted — instead they enter a bounded **Regression-Repair Worker** loop (max 3 attempts) to preserve the speedup while restoring 100% parity, or are permanently quarantined.
 8. **Zero Autonomous `git commit`:** All intermediate exploration uses isolated git worktrees and content-hashed snapshots (`dd_campaign.py snapshot` SHA-256 + allowlisted `.patch`), keeping your git history clean and hardware-signing/YubiKey friendly.
 
-### Custom Benchmark Harness Creation (Zero Pre-Existing Benchmarks Required)
+### User-Wait Benchmark Architect, Loading-Screen Audit & SHA-256 Hash-Lock (Zero Pre-Existing Benchmarks Required)
 
-Most real-world repositories do not ship with a ready-made benchmark suite. Instead of skipping high-impact targets or letting optimization workers invent ad-hoc timings mid-run, **Phase 00-Bench** builds and cryptographically locks a repeatable harness upfront:
+Most real-world repositories do not ship with a ready-made benchmark suite (or only have scattered micro-benchmarks). Instead of skipping high-impact targets or letting optimization workers invent ad-hoc timings mid-run, **Phase 00-Bench** includes the dedicated **`opt-benchmark-architect`** specialist subagent (`agents/opt-benchmark-architect.md` + `references/benchmark-architect.md`):
 
-1. **Read-Only Existing Suite Detection:** Scans `package.json` bench scripts, `benchmarks/`/`benches/`, `Cargo.toml` `[[bench]]`, `pytest-benchmark`/`asv`, Go `Benchmark*`, `BenchmarkDotNet`, and `XCTMetric`.
-2. **Choose Your Benchmark Mode (`record-benchmark-plan`):** Pick **Use Existing Benchmark(s)**, **Build a Custom Benchmark Harness** *(Recommended when 0 suites exist)*, or **Both**, and decide whether custom harness files live permanently under `benchmarks/` (`--save-location repo-benchmarks`) or temporarily inside `$CAMPAIGN_DIR` (`--save-location campaign-only`).
-3. **Deterministic Calibration (`>= 4×`, `CV% <= 15%`) & Explicit Approval:** Optimizer writes a deterministic script (+ synthetic/pinned fixture if needed), calibrates across `>= 4` untouched runs to verify low variance (`CV% <= 15%`), and presents the exact command, workload, metric/unit, and calibration stability stats in chat for your approval before locking.
-4. **SHA-256 Hash-Lock & Mechanical Anti-Gaming (`lock-benchmark`):** Writes `custom_benchmark.json` (`status: "locked"`) with SHA-256 digests of every script & fixture file strictly inside `--repo-root` (rejecting traversal/symlinks). Once locked:
+1. **Read-Only Existing Suite Detection (Plain-English):** Scans `package.json` bench scripts, `benchmarks/`/`benches/`, `Cargo.toml` `[[bench]]`, `pytest-benchmark`/`asv`, Go `Benchmark*`, `BenchmarkDotNet`, and `XCTMetric`, filtering out helper/doc/report files and explaining each runnable suite in `<= 4` non-jargon bullets.
+2. **Phase 0 User-Wait & Loading-Screen Audit Across All App Types:** Studies what the app actually does for humans and inventories every non-trivial wait moment — open-to-ready / open-to-live-playback, **loading screens, splash screens & blocking spinners visible `> 150 ms`**, interactive actions, heavy exports/builds, sustained stability, and metered cloud costs. Primary tracks are measured strictly end-to-end against the real shipping app (never faked with `dlopen` micro-probes, in-memory Frame-0 copies, or hiding a spinner while leaving the UI blank).
+3. **Mix-and-Match Benchmark Sources (`record-benchmark-plan`):** Combine any subset of the **Recommended Unified User-Wait Benchmark Package**, existing repository benchmarks, **external GitHub benchmark repo URLs** (shallow-cloned read-only and executed live against the current build), and plain-English custom descriptions. Optionally mark `--publish-to-github-at-end` to assemble a sanitized standalone GitHub benchmark repo once optimization concludes.
+4. **Deterministic Calibration (`>= 4×`, `CV% <= 15%`) & SHA-256 Hash-Lock (`lock-benchmark`):** Calibrates across `>= 4` untouched runs, presents the **User-Wait Coverage Matrix** and stability stats for your approval, and writes `custom_benchmark.json` (`status: "locked"`) with SHA-256 digests strictly inside `--repo-root`:
    - `dd_campaign.py init` mechanically rejects (`exit 2`, `ANTI_GAMING_ALLOWLIST_OVERLAP`) any `--allowlist` overlapping locked benchmark files.
-   - `dd_campaign.py cleanroom-audit` mechanically rejects (`exit 2`, `CUSTOM_BENCHMARK_TAMPERING` / `CUSTOM_BENCHMARK_HASH_MISMATCH`) any candidate `.patch` or on-disk worktree edit touching locked benchmark files!
+   - `dd_campaign.py cleanroom-audit` and `victory-check` mechanically reject (`exit 2`, `CUSTOM_BENCHMARK_TAMPERING` / `CUSTOM_BENCHMARK_HASH_MISMATCH`) any candidate touching locked benchmark files!
+
+### Mechanical Per-Iteration Feature, UI & Lossless Quality Verification (`verify-iteration`)
+
+Every optimization iteration is mechanically verified — zero honor-system skipping:
+- **Auto-UI on GUI Platforms:** `init` automatically enables `has_ui = True` on `web`, `macos`, `windows`, and `ios` (only `--no-ui` opts out for genuine headless CLIs) and rejects missing `--surrounding-check-cmd` or `--ui-check-cmd`.
+- **Mandatory Verification Receipts (`verify-iteration`):** Executes Stage A (`cleanroom-audit`), Stage B (`correctness_cmd`), Stage C (`surrounding_check_cmd`), Stage D (`ui_check_cmd`), and Stage E (`quality_check_cmd`) safely with `shell=False` against the exact `snapshot_hash`, writing a tamper-evident SHA-256 receipt (`verification_receipts/<HASH>.json`) required by both `record-eval` and `victory-check`.
+- **Worker Yardstick Smoke Guards:** `register-yardstick` requires `--includes-regression-smoke` (and `--includes-quality-guard` under lossless mode) so regressions are caught immediately during fast inner-loop edits.
 
 ---
 
@@ -101,14 +108,7 @@ Most real-world repositories do not ship with a ready-made benchmark suite. Inst
 
 ## Installation & Usage
 
-### Option 1: Install Globally via `git clone` (Recommended)
-
-```bash
-git clone https://github.com/wildwoodai/antigravity-optimizer.git \
-  ~/.gemini/config/skills/optimizer
-```
-
-### Option 2: Clone Anywhere & Use the Zero-Dependency Installer
+### Option 1: Clone & Run the Zero-Dependency Installer (Recommended — Installs Skill + `opt-benchmark-architect` Agent)
 
 Requires only Node.js (built-in modules, zero `npm install`) and Python 3.9+ (stdlib only):
 
@@ -116,8 +116,18 @@ Requires only Node.js (built-in modules, zero `npm install`) and Python 3.9+ (st
 git clone https://github.com/wildwoodai/antigravity-optimizer.git
 cd antigravity-optimizer
 
-# Global install (~/.gemini/config/skills/optimizer) — default
+# Global install (~/.gemini/config/skills/optimizer + ~/.gemini/config/agents/opt-benchmark-architect.md) — default
 node scripts/install.mjs
+```
+
+### Option 2: Direct `git clone` (Skill Only)
+
+```bash
+git clone https://github.com/wildwoodai/antigravity-optimizer.git \
+  ~/.gemini/config/skills/optimizer
+cp ~/.gemini/config/skills/optimizer/agents/opt-benchmark-architect.md \
+  ~/.gemini/config/agents/
+```
 
 # Or project/team install (<repo>/.agents/skills/optimizer)
 node scripts/install.mjs --project /path/to/your-repo

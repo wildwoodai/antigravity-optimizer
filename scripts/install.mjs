@@ -18,6 +18,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, "..");
 const SKILL_NAME = "optimizer";
+const AGENT_FILES = ["opt-benchmark-architect.md"];
 
 const EXCLUDED_NAMES = new Set([
   ".agents",
@@ -35,12 +36,17 @@ const EXCLUDED_NAMES = new Set([
 function printHelp() {
   console.log(`Antigravity Optimizer (/optimizer) Installer
 
+Installs BOTH the standalone optimizer skill AND its specialist Benchmark Architect
+subagent (opt-benchmark-architect).
+
 Usage:
   node scripts/install.mjs [options]
 
 Options:
-  --global            Install globally to ~/.gemini/config/skills/optimizer (default)
-  --project <dir>     Install into <dir>/.agents/skills/optimizer for a single project/team
+  --global            Install globally to ~/.gemini/config/skills/optimizer
+                      and ~/.gemini/config/agents/ (default)
+  --project <dir>     Install into <dir>/.agents/skills/optimizer
+                      and <dir>/.agents/agents/ for a single project/team
   -h, --help          Show this help message
 `);
 }
@@ -238,6 +244,12 @@ function copyTree(srcDir, dstDir) {
   return fileCount;
 }
 
+function rewriteAgentSkillHint(content, skillRootHint) {
+  const DEFAULT_HINT = "$HOME/.gemini/config/skills/optimizer";
+  if (skillRootHint === DEFAULT_HINT) return content;
+  return content.replaceAll(DEFAULT_HINT, skillRootHint);
+}
+
 function main() {
   const { mode, projectDir } = parseArgs(process.argv.slice(2));
 
@@ -248,6 +260,18 @@ function main() {
   const relComponents =
     mode === "project" ? [".agents", "skills", SKILL_NAME] : [SKILL_NAME];
   const destDir = path.join(baseDir, ...relComponents);
+
+  const agentsBaseDir =
+    mode === "project"
+      ? projectDir
+      : path.join(os.homedir(), ".gemini", "config");
+  const agentsRelComponents =
+    mode === "project" ? [".agents", "agents"] : ["agents"];
+  const agentsDestDir = path.join(agentsBaseDir, ...agentsRelComponents);
+  const skillRootHint =
+    mode === "project"
+      ? ".agents/skills/optimizer"
+      : "$HOME/.gemini/config/skills/optimizer";
 
   // Ensure SKILL.md exists in source before copying
   if (!fs.existsSync(path.join(REPO_ROOT, "SKILL.md"))) {
@@ -271,17 +295,22 @@ function main() {
     }
   }
 
-  // Walk every target component under baseDir BEFORE any rmSync/mkdirSync and refuse any symlink.
+  // Walk every target component under baseDir & agentsBaseDir BEFORE any rmSync/mkdirSync and refuse any symlink.
   assertNoSymlinkComponents(baseDir, relComponents);
+  assertNoSymlinkComponents(agentsBaseDir, agentsRelComponents);
 
-  // Canonicalize repoRoot, baseDir, and destDir (handling dangling symlinks via lstatSync)
+  // Canonicalize repoRoot, baseDir, destDir, and agentsDestDir (handling dangling symlinks via lstatSync)
   // and verify containment + non-overlap before touching disk.
   const resolvedRepoRoot = fs.realpathSync.native(REPO_ROOT);
   let resolvedBase;
   let resolvedDest;
+  let resolvedAgentsBase;
+  let resolvedAgentsDest;
   try {
     resolvedBase = canonicalizePath(baseDir);
     resolvedDest = canonicalizePath(destDir);
+    resolvedAgentsBase = canonicalizePath(agentsBaseDir);
+    resolvedAgentsDest = canonicalizePath(agentsDestDir);
   } catch (err) {
     console.error(`Error: Unable to canonicalize destination '${destDir}': ${err.message}`);
     process.exit(2);
@@ -299,11 +328,24 @@ function main() {
   }
 
   if (
-    isEqualOrDescendant(resolvedRepoRoot, resolvedDest) ||
-    isEqualOrDescendant(resolvedDest, resolvedRepoRoot)
+    path.basename(agentsDestDir) !== "agents" ||
+    path.basename(resolvedAgentsDest) !== "agents" ||
+    !isStrictlyInside(resolvedAgentsBase, resolvedAgentsDest)
   ) {
     console.error(
-      `Error: Refusing to install because destination '${resolvedDest}' overlaps source repository '${resolvedRepoRoot}'.`,
+      `Error: Refusing to install because canonical agents destination '${resolvedAgentsDest}' is not strictly inside '${resolvedAgentsBase}' with basename 'agents'.`,
+    );
+    process.exit(2);
+  }
+
+  if (
+    isEqualOrDescendant(resolvedRepoRoot, resolvedDest) ||
+    isEqualOrDescendant(resolvedDest, resolvedRepoRoot) ||
+    isEqualOrDescendant(resolvedRepoRoot, resolvedAgentsDest) ||
+    isEqualOrDescendant(resolvedAgentsDest, resolvedRepoRoot)
+  ) {
+    console.error(
+      `Error: Refusing to install because destination '${resolvedDest}' or '${resolvedAgentsDest}' overlaps source repository '${resolvedRepoRoot}'.`,
     );
     console.error(
       "Choose a target directory outside the antigravity-optimizer repository (or omit --project for a global install).",
@@ -323,9 +365,30 @@ function main() {
 
   const copied = copyTree(resolvedRepoRoot, destDir);
 
+  // Install specialist Benchmark Architect agent(s) safely
+  fs.mkdirSync(agentsDestDir, { recursive: true });
+  const installedAgents = [];
+  for (const agentFile of AGENT_FILES) {
+    const srcAgent = path.join(resolvedRepoRoot, "agents", agentFile);
+    if (!fs.existsSync(srcAgent)) {
+      console.error(`Error: Missing agent file '${srcAgent}'.`);
+      process.exit(1);
+    }
+    const dstAgent = path.join(agentsDestDir, agentFile);
+    const dstStat = lstatOrNull(dstAgent);
+    if (dstStat && dstStat.isSymbolicLink()) {
+      console.error(`Error: Refusing to overwrite symbolic link at '${dstAgent}'.`);
+      process.exit(2);
+    }
+    const rendered = rewriteAgentSkillHint(fs.readFileSync(srcAgent, "utf8"), skillRootHint);
+    fs.writeFileSync(dstAgent, rendered, "utf8");
+    installedAgents.push(dstAgent);
+  }
+
   console.log(`Installed Antigravity Optimizer (/optimizer) (${copied} files)`);
   console.log(`  Scope:       ${mode === "project" ? `project (${projectDir})` : "global"}`);
   console.log(`  Destination: ${destDir}`);
+  console.log(`  Agents:      ${agentsDestDir} (${installedAgents.map((a) => path.basename(a)).join(", ")})`);
   console.log(`  CLI Engine:  ${path.join(destDir, "scripts", "dd_campaign.py")}`);
   console.log("");
   console.log("Next steps in Google Antigravity:");
